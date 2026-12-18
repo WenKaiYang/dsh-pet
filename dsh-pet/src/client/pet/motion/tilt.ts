@@ -2,7 +2,7 @@
  * 飞行倾斜驱动：把速度换算成身体角度，写到前台视频的 transform 上。
  * 不负责位置（归 flight）与 Q 弹（归 squash）——三处写 transform 的代码共用 shared 的 petTransform，
  * 谁写都带上当前角度，否则后写的一方会把倾斜抹掉。
- * 飞行段严格按速度向量取角，不设速度阈值；停飞（落定或被打断）后缓动回「站直角」——头朝重力反方向。
+ * 飞行段按速度方向取角并折叠掉倒立（永不倒立），不设速度阈值；停飞（落定或被打断）后缓动回「站直角」——头朝重力反方向。
  * 不变量：同一时刻最多一条回正帧；角度只经本驱动读写。
  * @module dsh-pet/src/client/pet/motion/tilt
  */
@@ -80,7 +80,7 @@ export function createTiltDriver(o: {
       rest();
       return;
     }
-    // 严格跟速度向量：不设速度阈值，慢也照方向摆；回正只在停飞（rest）时发生。
+    // 按速度方向取角并折叠掉倒立：不设速度阈值，慢也照方向摆；回正只在停飞（rest）时发生。
     stopFrame();
     deg = flightTiltDeg(vx, vy);
     write();

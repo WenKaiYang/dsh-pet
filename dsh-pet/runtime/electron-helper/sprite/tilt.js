@@ -36,7 +36,7 @@ Object.assign(PetSprite.prototype, {
    *
    * @param {number} vx - 水平速度（px/s）。
    * @param {number} vy - 竖直速度（px/s）。
-   * @param {boolean} resting - 物理已判定静止；真时改为回正，否则严格按速度向量取角。
+   * @param {boolean} resting - 物理已判定静止；真时改为回正，否则按速度方向取角（永不倒立）。
    */
   updateTilt(vx, vy, resting) {
     // 开关关掉：姿态恒为直立，配置改了下次保存重载后生效。

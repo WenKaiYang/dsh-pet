@@ -67,7 +67,7 @@ describe('createTiltDriver —— 按速度写角度', () => {
 
       const left = createTiltDriver({ el: () => el, facing: () => 'left' });
       left.follow(0, 1000);
-      assert.equal(el.style.transform, 'rotate(180deg)');
+      assert.equal(el.style.transform, '', '竖直下落折叠回直立，不写旋转');
 
       const detached = createTiltDriver({ el: () => null, facing: () => 'left' });
       detached.follow(1000, 0);
@@ -88,7 +88,7 @@ describe('createTiltDriver —— 按速度写角度', () => {
       tilt.follow(0, -100);
       assert.equal(tilt.deg(), 0, '接近顶点仍按方向');
       tilt.follow(0, 1000);
-      assert.equal(tilt.deg(), 180, '落下后按新方向取角');
+      assert.equal(tilt.deg(), 0, '落下后折叠回直立，不倒立');
       assert.equal(frames.queued, 0, '飞行中不排回正帧');
     } finally {
       frames.restore();
@@ -102,7 +102,7 @@ describe('createTiltDriver —— 停飞后回正', () => {
     try {
       const el = fakeVideo();
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left' });
-      tilt.follow(0, 1000);
+      tilt.follow(1000, 0);
       tilt.rest();
       assert.equal(frames.queued, 1, 'rest 应起一条回正帧');
       frames.drain();
@@ -120,7 +120,7 @@ describe('createTiltDriver —— 停飞后回正', () => {
       const el = fakeVideo();
       let target = 0;
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => target });
-      tilt.follow(0, 1000);
+      tilt.follow(1000, 0);
       tilt.rest();
       frames.tick(16);
       target = -90; // 回正途中手机转了方向
@@ -137,10 +137,10 @@ describe('createTiltDriver —— 停飞后回正', () => {
       const el = fakeVideo();
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => -90 });
       tilt.follow(0, 1000);
-      assert.equal(tilt.deg(), 180, '下落时倒立');
+      assert.equal(tilt.deg(), 0, '下落时不倒立');
       // 贴在面上、速度已在噪声量级：这时按方向取角就会乱翻。
       tilt.follow(0.4, 0.2, true);
-      assert.equal(tilt.deg(), 180, '静止时不按噪声改角度');
+      assert.equal(tilt.deg(), 0, '静止时不按噪声改角度');
       frames.drain();
       assert.equal(tilt.deg(), -90, '收到重力反方向');
     } finally {
@@ -153,7 +153,7 @@ describe('createTiltDriver —— 停飞后回正', () => {
     try {
       const el = fakeVideo();
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left' });
-      tilt.follow(0, 1000);
+      tilt.follow(1000, 0);
       tilt.rest();
       frames.tick(16);
       tilt.follow(-1000, 0);

@@ -219,7 +219,7 @@ export function createCardMotion(rt: CardMotionRuntime) {
         // 撞边界：动画与震动各走各的门（震动看硬件，动画看开关、速度门槛与是否正在播）。
         live.current.drag?.playImpact(impact.speed);
       },
-      // 飞行中严格按速度向量歪；已静止则朝站直角收；停飞（落定或被打断）后同样收。
+      // 飞行中按速度方向歪（永不倒立）；已静止则朝站直角收；停飞（落定或被打断）后同样收。
       onTilt: (vx, vy, resting) => tilt.follow(vx, vy, resting),
       onStop: () => tilt.rest(),
       // 只在常驻（倾斜）模式被读；体感没开或还没有标定时退回竖直重力。

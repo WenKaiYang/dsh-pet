@@ -1,12 +1,12 @@
 /**
- * 飞行倾斜纯函数（src/shared/physics/tilt.ts）：严格头朝速度向量、transform 拼装顺序、回正缓动。
+ * 飞行倾斜纯函数（src/shared/physics/tilt.ts）：头朝速度方向且永不倒立、transform 拼装顺序、回正缓动。
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { easeTiltDeg, flightTiltDeg, petTransform, uprightTiltDeg } from '../physics.ts';
 
-describe('flightTiltDeg —— 头朝速度向量', () => {
+describe('flightTiltDeg —— 头朝速度方向，永不倒立', () => {
   test('零速 → 直立（方向不存在）', () => {
     assert.equal(flightTiltDeg(0, 0), 0);
   });
@@ -28,23 +28,28 @@ describe('flightTiltDeg —— 头朝速度向量', () => {
     assert.equal(flightTiltDeg(1000, -1000), 45);
   });
 
-  test('竖直下落 → 倒立 180°', () => {
-    assert.equal(flightTiltDeg(0, 1000), 180);
+  test('竖直下落 → 直立 0°（倒立折回来，落地不倒栽）', () => {
+    assert.equal(flightTiltDeg(0, 1000), 0);
   });
 
   test('竖直上飞 → 直立 0°', () => {
     assert.equal(flightTiltDeg(0, -1000), 0);
   });
 
+  test('斜下 45° 飞 → 头朝斜下 45°（不是倒向 135°）', () => {
+    assert.equal(flightTiltDeg(1000, 1000), 45);
+    assert.equal(flightTiltDeg(-1000, 1000), -45);
+  });
+
   test('角度只由方向决定：快慢不同但方向相同 → 角度相同', () => {
     assert.equal(flightTiltDeg(200, -200), flightTiltDeg(4000, -4000));
   });
 
-  test('输出始终落在 (-180, 180]', () => {
+  test('输出始终落在 [-90, 90]：任何方向都不倒立', () => {
     for (const vx of [-3000, -1, 0, 1, 3000]) {
       for (const vy of [-3000, -1, 0, 1, 3000]) {
         const deg = flightTiltDeg(vx, vy);
-        assert.ok(deg > -180 && deg <= 180, `(${vx},${vy}) 得到 ${deg}`);
+        assert.ok(deg >= -90 && deg <= 90, `(${vx},${vy}) 得到 ${deg}`);
       }
     }
   });

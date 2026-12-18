@@ -177,7 +177,7 @@ Object.assign(PetSprite.prototype, {
         }
       }
       this.sendBounds(res.x, res.y);
-      // 身体倾斜：在动就严格按速度向量，已静止就回正。被互撞改写过速度的那一帧不算静止。
+      // 身体倾斜：在动就按速度方向取角（永不倒立），已静止就回正。被互撞改写过速度的那一帧不算静止。
       this.updateTilt(state.vx, state.vy, res.atRest && !collided);
       // 撞边界：速度过门槛、开关开、且没在播撞击动画才播（与浏览器端同一个判定函数）
       if (res.hit !== null) this.playImpactAnim(res.hit.speed);

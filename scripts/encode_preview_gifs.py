@@ -89,6 +89,7 @@ PINYIN = {
     "踢毽子": "ti-jianzi",
     "下五子棋": "xiawuziqi",
     "荡秋千": "dangqiuqian",
+    "跳绳": "tiaosheng",
     "吃白饭": "chi-baifan",
     "大口吃零食": "dakou-chi-lingshi",
     "吃Token": "chi-token",

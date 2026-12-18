@@ -178,6 +178,7 @@ AI 生成动画的配方     源视频 → 透明动画的管线    运行在 DS
   <img src="dsh-pet/assets/preview/ti-jianzi.gif" width="160" alt="踢毽子" title="踢毽子">
   <img src="dsh-pet/assets/preview/xiawuziqi.gif" width="160" alt="下五子棋" title="下五子棋">
   <img src="dsh-pet/assets/preview/dangqiuqian.gif" width="160" alt="荡秋千" title="荡秋千">
+  <img src="dsh-pet/assets/preview/tiaosheng.gif" width="160" alt="跳绳" title="跳绳">
 </p>
 
 **吃什么**

@@ -1,5 +1,8 @@
 /**
- * 飞行身体倾斜：按速度方向取角度并折叠掉倒立，再拼进宠物视频的 transform。纯计算，不碰 DOM 与时钟。
+ * 身体倾斜：站直角、回正缓动与 transform 拼装。纯计算，不碰 DOM 与时钟。
+ *
+ * 飞行姿态不在这里算：按惯性原理，飞行中的姿态是「起飞瞬间那一帧的姿态」，
+ * 之后没有外力矩就不该自己变。锁定与清空归两端的驱动（各自有 rAF 与时钟）。
  */
 import { TILT_RECOVER_HZ } from './constants.ts';
 
@@ -9,36 +12,6 @@ const headingToTilt = (vx: number, vy: number): number => {
   while (deg > 180) deg -= 360;
   while (deg <= -180) deg += 360;
   return deg;
-};
-
-/**
- * 把身体角度折叠到「永不倒立」区间 [-90°, 90°]。
- *
- * 上半圈与下半圈说的是同一件事：脚朝下。倒立（180°）折回直立（0°），
- * 斜下飞（135°）折成斜下 45°，侧飞（±90°）原样保留。
- * 没有这道折叠，竖直下落会得 180°，宠物落地时是倒栽的——角动量守恒下不该发生。
- */
-const foldUpright = (deg: number): number => {
-  if (deg > 90) return 180 - deg;
-  if (deg <= -90) return -180 - deg;
-  return deg;
-};
-
-/**
- * 身体角度（°）：直立 = 0，顺时针为正；永不倒立。
- *
- * 方向取自速度向量，再折叠掉倒立的那一半：竖直下落得 0°（直立），斜下飞得「头朝斜下」
- * 而不是倒栽；侧飞仍是 ±90°（头朝前进方向）。角度只由方向决定，快抛慢抛相同。
- * 屏幕坐标 y 向下、宠物直立时头朝 -90°，故方向角补 90° 才是身体转角。
- *
- * @param vx - 水平速度（px/s）。
- * @param vy - 竖直速度（px/s）。
- * @returns 落在 [-90, 90] 的角度；速度恰为零时方向不存在，返回 0。
- */
-export const flightTiltDeg = (vx: number, vy: number): number => {
-  // 只有「根本没有速度」才无从取角；atan2(0,0) 会给 0°，那是「头朝右」，不是直立。
-  if (vx === 0 && vy === 0) return 0;
-  return foldUpright(headingToTilt(vx, vy));
 };
 
 /**
@@ -60,7 +33,7 @@ export const uprightTiltDeg = (gx: number, gy: number): number => {
 /**
  * 回正用的指数平滑：把当前角度推向目标，供落定后从飞行姿态回到直立。
  *
- * 只用于回正——飞行段若也过它，头就滞后于速度方向，与「飞行段按方向取角」冲突。
+ * 只用于落定后的回正——飞行段姿态锁定，不走这条曲线。
  *
  * @param current - 当前角度（°）。
  * @param target - 目标角度（°）。

@@ -1,5 +1,5 @@
 /**
- * 飞行倾斜驱动（src/client/pet/motion/tilt.ts）的契约测试：按速度写角度、停飞后缓动回站直角、
+ * 飞行倾斜驱动（src/client/pet/motion/tilt.ts）的契约测试：飞行段锁定起飞姿态、落定后缓动回站直角、
  * 回正目标跟重力走、挤压占用 transform 时让位。
  * 用假 rAF / performance.now 驱动，不依赖真实动画时钟。
  */
@@ -56,59 +56,72 @@ function withFakeFrames() {
   };
 }
 
-describe('createTiltDriver —— 按速度写角度', () => {
-  test('倾斜写在镜像之前；朝左不写镜像；元素没挂上时不抛错', () => {
+describe('createTiltDriver —— 飞行段锁定姿态', () => {
+  test('起飞后保持起飞姿态，速度变向也不改', () => {
     const frames = withFakeFrames();
     try {
       const el = fakeVideo();
-      const right = createTiltDriver({ el: () => el, facing: () => 'right' });
-      right.follow(1000, 0);
-      assert.equal(el.style.transform, 'rotate(90deg) scaleX(-1)', '倾斜应在镜像之前');
-
-      const left = createTiltDriver({ el: () => el, facing: () => 'left' });
-      left.follow(0, 1000);
-      assert.equal(el.style.transform, '', '竖直下落折叠回直立，不写旋转');
-
-      const detached = createTiltDriver({ el: () => null, facing: () => 'left' });
-      detached.follow(1000, 0);
-      assert.equal(detached.deg(), 90, '元素没挂上时只记角度');
+      const tilt = createTiltDriver({ el: () => el, facing: () => 'left' });
+      tilt.follow();
+      assert.equal(tilt.deg(), 0, '起飞姿态是直立');
+      tilt.follow();
+      assert.equal(tilt.deg(), 0, '速度变向不改姿态');
+      tilt.follow();
+      assert.equal(tilt.deg(), 0, '竖直上抛也不改姿态');
+      assert.equal(frames.queued, 0, '飞行中不排回正帧');
+      assert.equal(el.style.transform, '', '直立不写旋转');
     } finally {
       frames.restore();
     }
   });
 
-  test('慢速也按方向取角，飞行中不排回正帧', () => {
+  test('新一段飞行以起飞那一刻的姿态为基准', () => {
     const frames = withFakeFrames();
     try {
       const el = fakeVideo();
-      const tilt = createTiltDriver({ el: () => el, facing: () => 'left' });
-      tilt.follow(1000, 0);
-      tilt.follow(10, 0);
-      assert.equal(tilt.deg(), 90, '慢速仍按方向取角');
-      tilt.follow(0, -100);
-      assert.equal(tilt.deg(), 0, '接近顶点仍按方向');
-      tilt.follow(0, 1000);
-      assert.equal(tilt.deg(), 0, '落下后折叠回直立，不倒立');
-      assert.equal(frames.queued, 0, '飞行中不排回正帧');
+      const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => -90 });
+      tilt.follow();
+      tilt.rest();
+      frames.drain();
+      assert.equal(tilt.deg(), -90, '先落定回到站直角');
+      tilt.follow();
+      assert.equal(tilt.deg(), -90, '起飞基准是当前姿态');
+      assert.equal(el.style.transform, 'rotate(-90deg)');
+    } finally {
+      frames.restore();
+    }
+  });
+
+  test('只写镜像；元素没挂上时不抛错', () => {
+    const frames = withFakeFrames();
+    try {
+      const el = fakeVideo();
+      const right = createTiltDriver({ el: () => el, facing: () => 'right' });
+      right.follow();
+      assert.equal(el.style.transform, 'scaleX(-1)', '直立只写镜像');
+
+      const detached = createTiltDriver({ el: () => null, facing: () => 'left' });
+      detached.follow();
+      assert.equal(detached.deg(), 0, '元素没挂上时只记角度');
     } finally {
       frames.restore();
     }
   });
 });
 
-describe('createTiltDriver —— 停飞后回正', () => {
+describe('createTiltDriver —— 落定后回正', () => {
   test('逐帧收敛到站直角，归零后停帧并写回空串', () => {
     const frames = withFakeFrames();
     try {
       const el = fakeVideo();
-      const tilt = createTiltDriver({ el: () => el, facing: () => 'left' });
-      tilt.follow(1000, 0);
+      const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => -90 });
+      tilt.follow();
       tilt.rest();
       assert.equal(frames.queued, 1, 'rest 应起一条回正帧');
       frames.drain();
-      assert.equal(tilt.deg(), 0, '应回到直立');
-      assert.equal(el.style.transform, '', '归零后写回空串');
-      assert.equal(frames.queued, 0, '归零后停帧');
+      assert.equal(tilt.deg(), -90, '应回到站直角');
+      assert.equal(el.style.transform, 'rotate(-90deg)');
+      assert.equal(frames.queued, 0, '到位后停帧');
     } finally {
       frames.restore();
     }
@@ -118,14 +131,14 @@ describe('createTiltDriver —— 停飞后回正', () => {
     const frames = withFakeFrames();
     try {
       const el = fakeVideo();
-      let target = 0;
+      let target = -90;
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => target });
-      tilt.follow(1000, 0);
+      tilt.follow();
       tilt.rest();
       frames.tick(16);
-      target = -90; // 回正途中手机转了方向
+      target = 0; // 回正途中手机转了方向
       frames.drain();
-      assert.equal(tilt.deg(), -90, '停在重力反方向，不是屏幕竖直');
+      assert.equal(tilt.deg(), 0, '停在重力反方向，不是屏幕竖直');
     } finally {
       frames.restore();
     }
@@ -136,10 +149,10 @@ describe('createTiltDriver —— 停飞后回正', () => {
     try {
       const el = fakeVideo();
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => -90 });
-      tilt.follow(0, 1000);
-      assert.equal(tilt.deg(), 0, '下落时不倒立');
+      tilt.follow();
+      assert.equal(tilt.deg(), 0, '飞行中保持直立');
       // 贴在面上、速度已在噪声量级：这时按方向取角就会乱翻。
-      tilt.follow(0.4, 0.2, true);
+      tilt.follow(true);
       assert.equal(tilt.deg(), 0, '静止时不按噪声改角度');
       frames.drain();
       assert.equal(tilt.deg(), -90, '收到重力反方向');
@@ -148,18 +161,19 @@ describe('createTiltDriver —— 停飞后回正', () => {
     }
   });
 
-  test('回正途中重新起飞：旧帧自弃，角度立刻跟速度', () => {
+  test('回正途中重新起飞：旧帧自弃，姿态锁定当前角度', () => {
     const frames = withFakeFrames();
     try {
       const el = fakeVideo();
-      const tilt = createTiltDriver({ el: () => el, facing: () => 'left' });
-      tilt.follow(1000, 0);
+      const tilt = createTiltDriver({ el: () => el, facing: () => 'left', upright: () => -90 });
+      tilt.follow();
       tilt.rest();
       frames.tick(16);
-      tilt.follow(-1000, 0);
-      assert.equal(tilt.deg(), -90, '重新起飞应按新速度取角');
+      const mid = tilt.deg();
+      tilt.follow();
+      assert.equal(tilt.deg(), mid, '重新起飞锁定回正途中的姿态');
       frames.tick(16);
-      assert.equal(tilt.deg(), -90, '被取消的回正帧不再改角度');
+      assert.equal(tilt.deg(), mid, '被取消的回正帧不再改角度');
     } finally {
       frames.restore();
     }
@@ -172,10 +186,10 @@ describe('createTiltDriver —— 让位与重写', () => {
     try {
       const el = fakeVideo();
       const tilt = createTiltDriver({ el: () => el, facing: () => 'left', enabled: () => false });
-      tilt.follow(1000, 0);
+      tilt.follow();
       assert.equal(tilt.deg(), 0, '关了就不该取角');
       assert.equal(el.style.transform, '', '也不该写旋转');
-      tilt.follow(0, 1000, true);
+      tilt.follow(true);
       assert.equal(tilt.deg(), 0);
     } finally {
       frames.restore();
@@ -187,13 +201,14 @@ describe('createTiltDriver —— 让位与重写', () => {
     try {
       const el = fakeVideo();
       let busy = true;
-      const tilt = createTiltDriver({ el: () => el, facing: () => 'left', suspended: () => busy });
-      tilt.follow(1000, 0);
-      assert.equal(el.style.transform, '', '挤压期间不该抢写');
-      assert.equal(tilt.deg(), 90, '角度仍要更新，挤压帧自己会读');
+      const tilt = createTiltDriver({ el: () => el, facing: () => 'left', suspended: () => busy, upright: () => -90 });
+      tilt.follow();
+      tilt.rest();
+      frames.drain();
+      assert.equal(tilt.deg(), -90, '角度仍要更新，挤压帧自己会读');
       busy = false;
       tilt.refresh();
-      assert.equal(el.style.transform, 'rotate(90deg)');
+      assert.equal(el.style.transform, 'rotate(-90deg)');
     } finally {
       frames.restore();
     }

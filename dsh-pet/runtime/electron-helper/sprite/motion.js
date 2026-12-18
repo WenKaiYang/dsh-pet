@@ -177,8 +177,8 @@ Object.assign(PetSprite.prototype, {
         }
       }
       this.sendBounds(res.x, res.y);
-      // 身体倾斜：在动就按速度方向取角（永不倒立），已静止就回正。被互撞改写过速度的那一帧不算静止。
-      this.updateTilt(state.vx, state.vy, res.atRest && !collided);
+      // 身体倾斜：在动就保持起飞姿态（不跟速度方向），已静止就回正。被互撞改写过速度的那一帧不算静止。
+      this.updateTilt(res.atRest && !collided);
       // 撞边界：速度过门槛、开关开、且没在播撞击动画才播（与浏览器端同一个判定函数）
       if (res.hit !== null) this.playImpactAnim(res.hit.speed);
       // 落地 Q 弹：本帧触底且未锁定时触发一次；帧末离开当前屏底边容差才解锁，跨屏缝无 floor 不误触。

@@ -54,6 +54,7 @@ Object.assign(PetSprite.prototype, {
     this.pendingSquash = false;
     // 飞行倾斜：当前角度、回正 rAF 与世代号（起飞/停止时 +1，迟到的帧自弃）
     this.tiltDeg = 0;
+    this.flightBase = null; // 飞行姿态基准：起飞瞬间的角度，飞行中保持不变
     this.tiltRef = null;
     this.tiltToken = 0;
     this.tiltLast = 0;

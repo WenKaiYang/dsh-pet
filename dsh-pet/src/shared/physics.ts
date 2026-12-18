@@ -40,7 +40,7 @@ export {
   TRAIL_KEEP_MS,
 } from './physics/constants.ts';
 export { landingSquash, squashScale } from './physics/squash.ts';
-export { easeTiltDeg, flightTiltDeg, petTransform, uprightTiltDeg } from './physics/tilt.ts';
+export { easeTiltDeg, petTransform, uprightTiltDeg } from './physics/tilt.ts';
 export {
   screenOfBox,
   throwBounds,

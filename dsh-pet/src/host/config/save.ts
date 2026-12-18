@@ -97,6 +97,15 @@ export function saveUserConfig(
   // 点击音效开关（全局布尔，与 notificationsEnabled 同语义）：传了必须是布尔，没传走透传保留
   const cse = o.clickSoundEnabled;
   if (cse !== undefined && typeof cse !== 'boolean') return null;
+  // 悬浮名字提示开关（全局布尔，与 clickSoundEnabled 同语义）：传了必须是布尔，没传走透传保留
+  const nte = o.nameTooltipEnabled;
+  if (nte !== undefined && typeof nte !== 'boolean') return null;
+  // 自动化任务静默开关（全局布尔，与 nameTooltipEnabled 同语义）：传了必须是布尔，没传走透传保留
+  const aus = o.automationSilent;
+  if (aus !== undefined && typeof aus !== 'boolean') return null;
+  // 一级菜单选显与顺序（条目级字符串数组）：传了就整段校验后进白名单，没传走透传保留
+  const mn = o.menu;
+  if (mn !== undefined && !topFieldValid('menu', mn)) return null;
   const wie = o.whisperImageEnabled;
   if (wie !== undefined && typeof wie !== 'boolean') return null;
   const cie = o.chatImageEnabled;
@@ -115,6 +124,10 @@ export function saveUserConfig(
   // 识别实现（全局）：只验形态，存在性由 hear 解析时判——配置校验拿不到运行时注册表
   const sp = o.speechProvider;
   if (sp !== undefined && !topFieldValid('speechProvider', sp)) return null;
+  // 余额服务商（全局，可空）：空串是有效值（= 跟随当前对话服务商），因此判 undefined 而不是真值，
+  // 与 environmentCity 同一口径——清空下拉必须能写回空串。
+  const bp = o.balanceProvider;
+  if (bp !== undefined && !topFieldValid('balanceProvider', bp)) return null;
   // 长期记忆（全局默认，整段）：与 physics 同一套语义——传了就整段校验后进白名单，
   // 没传则走下面的透传保留。provider 与 powercontext 三个子键都 trim 后落盘，请求体多带的键不写进用户层。
   const mem = o.memory;
@@ -168,6 +181,10 @@ export function saveUserConfig(
   // 与 chatMemoryRounds 同一套语义——传了就校验后进白名单，没传则走下面的透传保留。
   const cil = o.chatImageLimit;
   if (cil !== undefined && !topFieldValid('chatImageLimit', cil)) return null;
+  // notePanelScale（笔记面板缩放倍率；设置页「外观与字体」区的三档选择写的就是它）：
+  // 与 chatImageLimit 同一套语义——传了就校验后进白名单，没传则走下面的透传保留。
+  const nps = o.notePanelScale;
+  if (nps !== undefined && !topFieldValid('notePanelScale', nps)) return null;
   const cleanModel = (v: Record<string, unknown>): { provider: string; model: string } => ({
     provider: String(v.provider).trim(),
     model: String(v.model).trim(),
@@ -194,6 +211,9 @@ export function saveUserConfig(
   if (ne !== undefined) outConfig.notificationsEnabled = ne;
   if (nwf !== undefined) outConfig.notifyWhenFocused = nwf;
   if (cse !== undefined) outConfig.clickSoundEnabled = cse;
+  if (nte !== undefined) outConfig.nameTooltipEnabled = nte;
+  if (aus !== undefined) outConfig.automationSilent = aus;
+  if (mn !== undefined) outConfig.menu = mn;
   if (wie !== undefined) outConfig.whisperImageEnabled = wie;
   if (cie !== undefined) outConfig.chatImageEnabled = cie;
   if (cae !== undefined) outConfig.chatAnimationEnabled = cae;
@@ -205,6 +225,7 @@ export function saveUserConfig(
   if (vte !== undefined) outConfig.voiceTodoEnabled = vte;
   if (vne !== undefined) outConfig.voiceNotifyEnabled = vne;
   if (sp !== undefined) outConfig.speechProvider = sp;
+  if (bp !== undefined) outConfig.balanceProvider = bp;
   if (mem !== undefined) outConfig.memory = cleanMemory(mem as Record<string, unknown>);
   if (ec !== undefined) outConfig.environmentCity = String(ec).trim();
   if (te !== undefined) outConfig.trayEnabled = te;
@@ -216,6 +237,7 @@ export function saveUserConfig(
   // 数值归一化落盘：请求体传 "9" 也存成 9（与读取侧 topFieldValid 的 Number() 口径一致）
   if (cmr !== undefined) outConfig.chatMemoryRounds = Number(cmr);
   if (cil !== undefined) outConfig.chatImageLimit = Number(cil);
+  if (nps !== undefined) outConfig.notePanelScale = Number(nps);
   // 透传保留：请求体未携带的顶层字段，从 existing（磁盘现有用户文件）原样带回——
   // 设置页只提交 pets(+全局开关+physics+模型+对话历史条数)，手改的 whisperPrompt/memes/... 借此保住。
   // 白名单字段只在「请求体传了」时才算白名单（已由上方写入）；未传时走这里透传磁盘旧值——
@@ -224,6 +246,9 @@ export function saveUserConfig(
   if (ne !== undefined) bodyOwned.add('notificationsEnabled');
   if (nwf !== undefined) bodyOwned.add('notifyWhenFocused');
   if (cse !== undefined) bodyOwned.add('clickSoundEnabled');
+  if (nte !== undefined) bodyOwned.add('nameTooltipEnabled');
+  if (aus !== undefined) bodyOwned.add('automationSilent');
+  if (mn !== undefined) bodyOwned.add('menu');
   if (wie !== undefined) bodyOwned.add('whisperImageEnabled');
   if (cie !== undefined) bodyOwned.add('chatImageEnabled');
   if (cae !== undefined) bodyOwned.add('chatAnimationEnabled');
@@ -235,6 +260,7 @@ export function saveUserConfig(
   if (vte !== undefined) bodyOwned.add('voiceTodoEnabled');
   if (vne !== undefined) bodyOwned.add('voiceNotifyEnabled');
   if (sp !== undefined) bodyOwned.add('speechProvider');
+  if (bp !== undefined) bodyOwned.add('balanceProvider');
   if (mem !== undefined) bodyOwned.add('memory');
   if (ec !== undefined) bodyOwned.add('environmentCity');
   if (te !== undefined) bodyOwned.add('trayEnabled');
@@ -245,6 +271,9 @@ export function saveUserConfig(
   if (cm !== undefined) bodyOwned.add('chatModel');
   if (cmr !== undefined) bodyOwned.add('chatMemoryRounds');
   if (cil !== undefined) bodyOwned.add('chatImageLimit');
+  // 踩过的坑：上面写进了 outConfig，但这里忘了登记，透传循环就用磁盘旧值把它盖回去，
+  // 表现是「设置页保存后档位又弹回原来的值，怎么改都改不动」。
+  if (nps !== undefined) bodyOwned.add('notePanelScale');
   if (existing && typeof existing === 'object') {
     for (const key of Object.keys(existing)) {
       if (bodyOwned.has(key)) continue; // 白名单字段由请求体决定

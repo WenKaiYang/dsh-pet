@@ -27,6 +27,8 @@ export function flattenConfigPets(merged: Record<string, Record<string, unknown>
       out.push({
         ...p,
         animations: conf.animations as Animations | undefined,
+        // 一级菜单选显：与 animations 同一类条目级字段，两端拼菜单时都要读它。
+        menu: conf.menu as readonly string[] | undefined,
         animationWeights: conf.animationWeights as Weights | undefined,
         eventsRefreshSec: conf.eventsRefreshSec as Record<string, number> | undefined,
         physics: conf.physics as PhysicsParams | undefined,
@@ -46,6 +48,8 @@ export function flattenConfigPets(merged: Record<string, Record<string, unknown>
         chatImageEnabled: conf.chatImageEnabled as boolean | undefined,
         chatAnimationEnabled: conf.chatAnimationEnabled as boolean | undefined,
         chatImageLimit: conf.chatImageLimit as number | undefined,
+        // 笔记面板缩放：面板尺寸由这一项决定，桌面端算窗口上边距时也要读它，所以必须拍平出来。
+        notePanelScale: conf.notePanelScale as number | undefined,
         assetRoot: entry,
         extra: entry !== 'main',
       });

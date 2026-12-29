@@ -1,6 +1,6 @@
 # 桌面观察与代操作实施计划
 
-- 状态：G0、G1 已完成（「看看我在干嘛」菜单项与观察中常驻标识延后到 M4，依赖视觉理解）；全量门禁通过
+- 状态：G0、G1、G2 已完成（「看看我在干嘛」菜单项与观察中常驻标识延后到 M4，依赖视觉理解）；全量门禁通过
 - 修订依据：2026-12-29 本机 DSH 接口探测 + ChatGPT / DeepSeek 方案调研
 - 开发分支：`feature/pet-desktop-observe`（从 `main` 创建）
 - 关联文档：`FEATURES.md`（工作状态联动）、`API.md`、`CORDIS.md`
@@ -234,11 +234,11 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 
 | 任务 | 内容 | 涉及位置 |
 | --- | --- | --- |
-| G2-1 | 订阅 `cua/operation-submit`、`cua/operation-prepare`（parallel，预算 2 秒）、`agent/paused` / `agent/resumed`；重载 / 卸载时正确 dispose | `src/host/cua/watch.ts` |
+| G2-1 | 订阅 `cua/operation-submit`、`cua/operation-prepare`（parallel，预算 2 秒）、`agent/paused` / `agent/resumed`；重载 / 卸载时正确 dispose | `src/host/cua/service.ts`（`src/host/index.ts` 以 `ctx.effect` 接生命周期） |
 | G2-2 | 纯映射：`method` + `appName` → 中文短语 + 动画档位；`typeText` / `paste` 只识别“动作类型 + 长度”，**不读取、不记录、不播报文本内容**；敏感应用名过滤 | `src/host/cua/narrate.ts` |
-| G2-3 | 表现接入：复用现有 `lock` + `/anim` + `/broadcast` + 语音；与 `work-status` 外部槽协调；Agent 操作期间观察提醒静默让路 | `src/host/plugin/`、`src/host/cua/` |
-| G2-4 | `animations.events.cua` 动画槽位（缺素材回落 `工作状态-思考冒泡` / `原地敲击桌面互动` / `写代码` / `女仆屈膝礼仪` / `工作状态-雀跃庆祝` / `工作状态-垂头叹气冒汗`） | `assets/config.jsonc` |
-| G2-5 | 能力接入 `capabilities.cua`：关闭「自动电脑操作」或会话不含 CUA 时静默禁用 | `src/host/cua/probe.ts` |
+| G2-3 | 表现接入：写 `anim` / `say` 叶子（`say.anim=false`）+ 语音（受 `voiceEnabled` 控制）；Agent 操作期间观察提醒静默让路（`observe` 的 `isAgentActive`） | `src/host/cua/service.ts`、`src/host/observe/service.ts` |
+| G2-4 | `animations.events.cua` 动画槽位（think / act / type / window / wait / done / error；缺素材回落内置名单） | `assets/config.jsonc` |
+| G2-5 | 能力位 `capabilities.cua` 启动时由 `cuaEnabled` 探测写入；旧版宿主没有事件时订阅逐项 try/catch 跳过 | `src/host/cua/probe.ts` |
 
 验收标准：
 

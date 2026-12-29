@@ -47,6 +47,7 @@ import type { PetRouteDeps } from './routes/types.ts';
 import { createObserveService } from './observe/service.ts';
 import { observeConfigOf } from './observe/config.ts';
 import { cuaAvailable } from './cua/probe.ts';
+import { createCuaNarrator } from './cua/service.ts';
 import { hasGraphicalDisplay } from './helper-process.ts';
 
 /** 插件行 id（与 cordis.patch.yml 一致） */
@@ -87,8 +88,19 @@ export function apply(ctx: any): void {
   const { reportDownload, stopDownloadSlotTimer } = downloadReport;
   const petLookup = createPetLookup({ state, configPaths });
   const { lock, sleep, sleepRefusalText } = petLookup;
+  // CUA 叙事：订阅 DSH 内置 Computer Use 的宿主事件，把 Agent 每步操作写成宠物动画/气泡/语音。
+  const cuaNarrator = createCuaNarrator({ configPaths, state, lock, sleep, log });
+  ctx.effect(() => cuaNarrator.attach(ctx), 'dsh-pet: cua narration');
   // 桌面观察服务：接收 helper 上行信号，按规则写 /state 与宠物动画/气泡/语音（默认关闭）。
-  const observe = createObserveService({ configPaths, state, lock, sleep, log });
+  // Agent 正在操作电脑时观察提醒静默让路（muted），不抢气泡也不出声。
+  const observe = createObserveService({
+    configPaths,
+    state,
+    lock,
+    sleep,
+    log,
+    isAgentActive: () => cuaNarrator.isActive(),
+  });
   observe.setCapabilities({
     desktopHelper: hasGraphicalDisplay(),
     observeSignals: hasGraphicalDisplay(),

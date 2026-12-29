@@ -33,6 +33,8 @@ export interface ObserveServiceDeps {
   readonly lock: Pick<LockStore, 'locked'>;
   readonly sleep: Pick<SleepStore, 'sleeping'>;
   readonly log: FileLogger;
+  /** Agent 是否正在用 CUA 操作（为真时观察提醒静默让路）。 */
+  readonly isAgentActive?: () => boolean;
 }
 
 /** 观察服务对外面。 */
@@ -212,7 +214,8 @@ export function createObserveService(deps: ObserveServiceDeps): ObserveService {
         (id) => lock.locked(id),
         (id) => sleep.sleeping(id),
       );
-      const result = reactor.onSample({ sample, now, muted: speaker === null });
+      const muted = speaker === null || deps.isAgentActive?.() === true;
+      const result = reactor.onSample({ sample, now, muted });
       lastSince = result.sceneSince;
       publishObserve();
 

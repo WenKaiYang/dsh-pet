@@ -3,6 +3,15 @@
  * 只建元素并把能力接上，不发送、不定位、不管关闭；录音的状态机在 chat/hear-control。
  * @module dsh-pet/src/shared/chat/dom
  */
+import {
+  cancelAgentTask,
+  decideAgentTask,
+  emptyAgentSnapshot,
+  fetchAgentState,
+  requestAgentTask,
+  type AgentSnapshot,
+} from '../agent.ts';
+import { ROUTE_PATH } from '../constants.ts';
 import { type EncodedImage, encodeImageFile } from './encode.ts';
 import { createHearControl } from './hear-control.ts';
 import { IMAGE_ACCEPT, firstImageFromClipboard, isImageFile } from './image-pick.ts';
@@ -42,6 +51,14 @@ export interface ChatDom {
   readonly stopHear: () => void;
   /** 此刻是否真的在采集；全局快捷键据此把「开/关」合成一个动作。 */
   readonly isHearing: () => boolean;
+  /** 是否处于「让它帮我做」委托模式（回车走 /agent/request 而不是 /chat）。 */
+  readonly isDelegateMode: () => boolean;
+  /** 提交一条委托任务；成功返回 true（由调用方清空输入框）。 */
+  readonly submitDelegate: (text: string) => Promise<boolean>;
+  /** 若当前有待确认 / 执行中的委托，触发取消并返回 true（Esc 优先急停）。 */
+  readonly cancelAgentIfActive: () => boolean;
+  /** 切到 / 退出委托模式。 */
+  readonly setDelegateMode: (on: boolean) => void;
   /** 收起提示、停掉正在进行的录音并清计时器；关闭弹窗时调用。 */
   readonly dispose: () => void;
 }
@@ -85,9 +102,12 @@ function enableAutoResize(input: HTMLTextAreaElement, root: HTMLElement, updateL
  *   （录不了时按住说话的按钮照样在，点它给一句原因）。
  * @returns 元素引用与行为（清理附件、临时提示、自适应、释放计时器）。
  */
-export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hearUrl?: string } = {}): ChatDom {
+export function createChatDom(
+  opts: { capture?: () => Promise<EncodedImage>; hearUrl?: string; agentBase?: string } = {},
+): ChatDom {
   const root = document.createElement('div');
   root.className = 'dsh-pet-chat';
+  const agentBase = typeof opts.agentBase === 'string' && opts.agentBase !== '' ? opts.agentBase : ROUTE_PATH;
 
   const input = document.createElement('textarea');
   input.className = 'dsh-pet-chat-input';
@@ -157,8 +177,155 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   actions.className = 'dsh-pet-chat-actions';
   actions.append(pickBtn, shotBtn, micBtn, fileInput, attach);
 
-  root.append(input, limit, actions, hint, err);
+  // 代操作委托：一枚「让它帮我…」切换按钮 + 状态 / 确认卡片区域
+  const delegateBtn = document.createElement('button');
+  delegateBtn.type = 'button';
+  delegateBtn.className = 'dsh-pet-chat-btn dsh-pet-chat-delegate';
+  delegateBtn.textContent = '让它帮我…';
+  delegateBtn.title = '让它帮我做（先确认再执行，Esc 可停止）';
+  delegateBtn.setAttribute('aria-pressed', 'false');
+  actions.append(delegateBtn);
+  const agentPanel = document.createElement('div');
+  agentPanel.className = 'dsh-pet-chat-agent';
+  agentPanel.hidden = true;
+
+  root.append(input, limit, actions, hint, err, agentPanel);
   document.body.appendChild(root);
+
+  let delegateMode = false;
+  let agent: AgentSnapshot = emptyAgentSnapshot();
+  let agentTimer = 0;
+  let closed = false;
+  const placeholderOf = (): string => (delegateMode ? '想让它帮我做什么？（回车委托）' : '说点什么…');
+
+  const agentButton = (label: string, cls: string, onClick: () => void): HTMLButtonElement => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dsh-pet-chat-agent-btn ' + cls;
+    btn.textContent = label;
+    btn.addEventListener('click', onClick);
+    return btn;
+  };
+
+  const applyAgent = (next: AgentSnapshot): void => {
+    agent = next;
+    renderAgent();
+  };
+
+  const renderAgent = (): void => {
+    agentPanel.replaceChildren();
+    const a = agent;
+    if (a.phase === 'confirming' && a.requestId !== null) {
+      agentPanel.hidden = false;
+      const text = document.createElement('div');
+      text.className = 'dsh-pet-chat-agent-text';
+      text.textContent = `让它帮你操作电脑：${a.task}`;
+      const note = document.createElement('div');
+      note.className = 'dsh-pet-chat-agent-note';
+      const seconds = a.deadlineAt === null ? 0 : Math.max(0, Math.ceil((a.deadlineAt - Date.now()) / 1000));
+      note.textContent = `${seconds} 秒后自动拒绝`;
+      const row = document.createElement('div');
+      row.className = 'dsh-pet-chat-agent-actions';
+      const decide = (decision: 'once' | 'task' | 'reject'): void => {
+        void decideAgentTask(agentBase, a.requestId as string, decision).then((r) => {
+          if (!r.ok) flash(r.message);
+          void refreshAgent();
+        });
+      };
+      row.append(
+        agentButton('允许这一次', '', () => decide('once')),
+        agentButton('允许本任务', '', () => decide('task')),
+        agentButton('拒绝', 'is-danger', () => decide('reject')),
+      );
+      agentPanel.append(text, note, row);
+      return;
+    }
+    if (a.phase === 'running') {
+      agentPanel.hidden = false;
+      const text = document.createElement('div');
+      text.className = 'dsh-pet-chat-agent-text';
+      text.textContent = a.progress === null ? '正在操作电脑…' : `正在操作：${a.progress.label}`;
+      const row = document.createElement('div');
+      row.className = 'dsh-pet-chat-agent-actions';
+      row.append(
+        agentButton('停止（Esc）', 'is-danger', () => {
+          void cancelAgentTask(agentBase).then(() => void refreshAgent());
+        }),
+      );
+      agentPanel.append(text, row);
+      return;
+    }
+    if (a.last !== null) {
+      agentPanel.hidden = false;
+      const text = document.createElement('div');
+      text.className = 'dsh-pet-chat-agent-text';
+      const label =
+        a.last.result === 'done'
+          ? '上次委托：已完成'
+          : a.last.result === 'cancelled'
+            ? '上次委托：已取消'
+            : a.last.result === 'rejected'
+              ? '上次委托：已拒绝'
+              : a.last.reason === 'sensitive-app' || a.last.reason === 'denied-sensitive-app'
+                ? '上次委托：涉及敏感应用，已拒绝'
+                : '上次委托：执行失败';
+      text.textContent = label;
+      agentPanel.append(text);
+      return;
+    }
+    if (!a.available && delegateMode) {
+      agentPanel.hidden = false;
+      const text = document.createElement('div');
+      text.className = 'dsh-pet-chat-agent-text';
+      text.textContent =
+        a.unavailableReason === 'host-api-unavailable'
+          ? '当前环境不支持代操作（找不到宿主会话接口）'
+          : '当前环境不支持代操作（未启用 DSH 内置 CUA）';
+      agentPanel.append(text);
+      return;
+    }
+    agentPanel.hidden = true;
+  };
+
+  const refreshAgent = async (): Promise<void> => {
+    const next = await fetchAgentState(agentBase);
+    if (closed || next === null) return;
+    applyAgent(next);
+  };
+
+  const setDelegateMode = (on: boolean): void => {
+    delegateMode = on;
+    delegateBtn.setAttribute('aria-pressed', String(on));
+    delegateBtn.classList.toggle('is-on', on);
+    input.placeholder = placeholderOf();
+    renderAgent();
+  };
+  delegateBtn.addEventListener('click', () => setDelegateMode(!delegateMode));
+
+  const submitDelegate = async (text: string): Promise<boolean> => {
+    const result = await requestAgentTask(agentBase, text);
+    if (!result.ok) {
+      flash(result.message);
+      return false;
+    }
+    await refreshAgent();
+    return true;
+  };
+
+  const cancelAgentIfActive = (): boolean => {
+    if (agent.phase !== 'confirming' && agent.phase !== 'running') return false;
+    void cancelAgentTask(agentBase).then(() => void refreshAgent());
+    flash('已请求停止');
+    return true;
+  };
+
+  const pollAgent = async (): Promise<void> => {
+    if (closed) return;
+    await refreshAgent();
+    if (closed) return;
+    agentTimer = window.setTimeout(() => void pollAgent(), 1000);
+  };
+  void pollAgent();
 
   const resizeInput = enableAutoResize(input, root, validateLength);
 
@@ -257,8 +424,14 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
     startHear: hear.start,
     stopHear: hear.stop,
     isHearing: hear.isHearing,
+    isDelegateMode: () => delegateMode,
+    submitDelegate,
+    cancelAgentIfActive,
+    setDelegateMode,
     dispose: () => {
+      closed = true;
       window.clearTimeout(hintTimer);
+      window.clearTimeout(agentTimer);
       hear.dispose();
     },
   };

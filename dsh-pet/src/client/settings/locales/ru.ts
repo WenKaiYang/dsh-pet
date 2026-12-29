@@ -336,4 +336,8 @@ export const ru: Record<Key, string> = {
   observeRuleBack: 'Приветствие возвращения',
   observeRuleBackHint: 'Одно приветствие при возвращении после 10 минут отсутствия.',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  agentAuditFile: 'Delegation audit log',
+  observeVision: 'Vision (Look at my screen)',
+  observeVisionHint:
+    'When enabled, right-click "Look at my screen" sends a screenshot to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
 };

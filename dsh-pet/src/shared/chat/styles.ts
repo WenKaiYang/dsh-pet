@@ -62,6 +62,19 @@ export const CHAT_CSS = [
   '.dsh-pet-chat-attach-x:hover{background:rgba(0,0,0,.08);color:rgba(43,43,43,.85)}',
   '.dsh-pet-chat-hint{display:none;color:rgba(43,43,43,.55);font-size:12px;padding:0 12px 8px}',
   '.dsh-pet-chat-err,.dsh-pet-chat-limit{color:#d94f3d;font-size:12px;padding:0 12px 8px;white-space:pre-wrap;overflow-wrap:anywhere}',
+  // 代操作委托：按钮与状态 / 确认卡片
+  '.dsh-pet-chat-delegate{width:auto;padding:0 6px;font-size:12px;white-space:nowrap;border:1px solid rgba(0,0,0,.12)}',
+  '.dsh-pet-chat-delegate.is-on{background:rgba(43,99,255,.12);color:#2b63ff;border-color:rgba(43,99,255,.35)}',
+  '.dsh-pet-chat-agent{display:flex;flex-direction:column;gap:5px;flex-shrink:0;margin:0 8px 7px;padding:6px 8px;',
+  'border:1px solid rgba(0,0,0,.12);border-radius:8px;background:rgba(0,0,0,.03);font-size:12px}',
+  '.dsh-pet-chat-agent[hidden]{display:none}',
+  '.dsh-pet-chat-agent-text{white-space:pre-wrap;overflow-wrap:anywhere}',
+  '.dsh-pet-chat-agent-note{color:rgba(43,43,43,.55)}',
+  '.dsh-pet-chat-agent-actions{display:flex;flex-wrap:wrap;gap:5px}',
+  '.dsh-pet-chat-agent-btn{border:1px solid rgba(0,0,0,.14);border-radius:6px;background:#fff;color:#2b2b2b;',
+  'font-size:12px;line-height:1.4;padding:3px 7px;cursor:pointer}',
+  '.dsh-pet-chat-agent-btn:hover{background:rgba(0,0,0,.05)}',
+  '.dsh-pet-chat-agent-btn.is-danger{color:#d94f3d;border-color:rgba(217,79,61,.35)}',
 ].join('');
 
 /** 输入框宽度自适应参数：初始小宽，随文本增宽，封顶后折行增高。 */

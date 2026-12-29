@@ -26,6 +26,9 @@ export const PET_WHISPER_PURPOSE = 'pet-whisper';
 /** 陪聊的调用性质：同样是辅助调用，不占会话车道（理由同 `PET_WHISPER_PURPOSE`）。 */
 export const PET_CHAT_PURPOSE = 'pet-chat';
 
+/** 桌面观察视觉理解的调用性质：辅助调用，不占会话车道。 */
+export const PET_OBSERVE_PURPOSE = 'pet-observe';
+
 /**
  * 没有正文时，按流终止原因给出要展示的原因。
  * @param finish - 流终止块（`BlockAssembler.finish`；dsh-llm 把适配器抛错折进这里，不在流里抛出）。

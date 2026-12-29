@@ -22,6 +22,7 @@ export const OBSERVE_DEFAULTS: ObserveConfig = {
     backFromAway: { enabled: true, awaySeconds: 600 },
   },
   speak: true,
+  vision: { timeoutMs: 20_000, intervalMinutes: 5, maxPerHour: 6 },
 };
 
 /** 复制一份默认值（嵌套对象全新副本，调用方随便改）。 */
@@ -29,6 +30,7 @@ export function cloneObserveDefaults(): ObserveConfig {
   return {
     ...OBSERVE_DEFAULTS,
     signals: { ...OBSERVE_DEFAULTS.signals },
+    vision: { ...OBSERVE_DEFAULTS.vision },
     quietHours: [...OBSERVE_DEFAULTS.quietHours] as [string, string],
     excludeApps: [...OBSERVE_DEFAULTS.excludeApps],
     rules: {
@@ -81,5 +83,81 @@ export function mergeObserveDefaults(raw: unknown): ObserveConfig {
       backFromAway: { ...base.rules.backFromAway, ...(rules.backFromAway ?? {}) },
     },
     speak: typeof r.speak === 'boolean' ? r.speak : base.speak,
+    vision: {
+      timeoutMs:
+        typeof r.vision?.timeoutMs === 'number' && Number.isFinite(r.vision.timeoutMs) && r.vision.timeoutMs > 0
+          ? r.vision.timeoutMs
+          : base.vision.timeoutMs,
+      intervalMinutes:
+        typeof r.vision?.intervalMinutes === 'number' &&
+        Number.isFinite(r.vision.intervalMinutes) &&
+        r.vision.intervalMinutes > 0
+          ? r.vision.intervalMinutes
+          : base.vision.intervalMinutes,
+      maxPerHour:
+        typeof r.vision?.maxPerHour === 'number' && Number.isFinite(r.vision.maxPerHour) && r.vision.maxPerHour > 0
+          ? r.vision.maxPerHour
+          : base.vision.maxPerHour,
+    },
   };
+}
+
+/** 视觉理解返回给前端的结论。 */
+export interface ObserveAnalyzeReply {
+  readonly ok: true;
+  readonly source: 'vision' | 'rules';
+  readonly result: { scene: string; activity: string; suggest: boolean; message: string };
+  readonly reason?: string;
+  readonly model?: string;
+}
+
+/**
+ * 把一张截图交给宿主 `POST /observe/analyze`（「看看我在干嘛」与周期分析共用）。
+ *
+ * 截图由调用端采集（网页 getDisplayMedia / 桌面 helper capture-screen），宿主负责保存与
+ * 视觉模型调用；`petId` 给了时宿主会把结果写进该宠物的气泡。
+ *
+ * @param baseUrl - 插件根地址。
+ * @param petId - 宠物 id（可空串 = 纯查询不弹气泡）。
+ * @param surface - 请求端（web / desktop）。
+ * @param attachment - 已编码截图：媒体类型 + 规范 base64。
+ * @param opts.periodic - 周期分析标记（宿主按 intervalMinutes 做最小间隔限制）。
+ * @returns 结构化结果或可展示的失败文案。
+ */
+export async function postObserveAnalyze(
+  baseUrl: string,
+  petId: string,
+  surface: 'web' | 'desktop',
+  attachment: { mediaType: string; data: string },
+  opts: { periodic?: boolean } = {},
+): Promise<ObserveAnalyzeReply | { ok: false; message: string }> {
+  try {
+    const q = petId === '' ? '' : '&pet=' + encodeURIComponent(petId);
+    const url = baseUrl + '/observe/analyze?surface=' + surface + q + (opts.periodic ? '&periodic=1' : '');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ attachment }),
+    });
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (body?.ok === true && body.result && typeof body.result === 'object') {
+      const r = body.result as Record<string, unknown>;
+      return {
+        ok: true,
+        source: body.source === 'vision' ? 'vision' : 'rules',
+        result: {
+          scene: typeof r.scene === 'string' ? r.scene : 'other',
+          activity: typeof r.activity === 'string' ? r.activity : '',
+          suggest: r.suggest === true,
+          message: typeof r.message === 'string' ? r.message : '',
+        },
+        ...(typeof body.reason === 'string' ? { reason: body.reason } : {}),
+        ...(typeof body.model === 'string' ? { model: body.model } : {}),
+      };
+    }
+    const message = typeof body?.message === 'string' ? body.message : '视觉理解失败（HTTP ' + res.status + '）';
+    return { ok: false, message };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
 }

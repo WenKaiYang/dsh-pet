@@ -335,4 +335,8 @@ export const ja: Record<Key, string> = {
   observeRuleBack: 'おかえり挨拶',
   observeRuleBackHint: '10 分離席して戻ったときに 1 回挨拶します。',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  agentAuditFile: 'Delegation audit log',
+  observeVision: 'Vision (Look at my screen)',
+  observeVisionHint:
+    'When enabled, right-click "Look at my screen" sends a screenshot to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
 };

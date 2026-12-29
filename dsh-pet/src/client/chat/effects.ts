@@ -5,6 +5,7 @@
  * @module dsh-pet/src/client/chat/effects
  */
 import { getStateSnapshot, subscribeStateSnapshot } from '../state-service.ts';
+import { readAgentSnapshot } from '../../shared/agent.ts';
 import { fetchChatConfig, fetchOrphans } from './api.ts';
 import { INPUT_MAX_HEIGHT } from './metrics.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
@@ -95,5 +96,17 @@ export function createChatEffects(rt: ChatPanelRuntime): (input: ChatEffectsInpu
       // 只在切换宠物时重订阅；reload 每次渲染重建，不该进依赖
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
     }, [data.petId]);
+
+    // 代操作委托状态：首读最近一拍，之后跟着 /state 的 sections.agent 更新确认卡片 / 进度 / 结果。
+    useEffect(() => {
+      const apply = (snapshot: ReturnType<typeof getStateSnapshot>): void => {
+        const next = readAgentSnapshot(snapshot?.sections?.agent?.data);
+        if (next !== null) patch({ agent: next });
+      };
+      apply(getStateSnapshot());
+      return subscribeStateSnapshot((snapshot) => apply(snapshot));
+      // 只在挂载时订阅一次；patch 每次渲染重建，不该进依赖
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
+    }, []);
   };
 }

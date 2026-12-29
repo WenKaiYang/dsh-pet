@@ -18,6 +18,8 @@ import { SLEEP_HOTKEY_HINT, isSleepHotkey } from '../../../shared/sleep-hotkey.t
 import { TODO_HOTKEY_HINT, isTodoHotkey } from '../../../shared/todo/hotkey.ts';
 import { NOTE_HOTKEY_HINT, isNoteHotkey } from '../../../shared/note/hotkey.ts';
 import { PICK_POSITION_HOTKEY_HINT, isPickPositionHotkey } from '../../../shared/pick-position-hotkey.ts';
+import { postObserveAnalyze } from '../../../shared/observe.ts';
+import { getStateSnapshot } from '../../state-service.ts';
 import type { PetDisplay } from '../../../shared/types.ts';
 import { bindOpenChat } from './open-chat.ts';
 import { registerPetChatHandle } from './registry.ts';
@@ -94,6 +96,10 @@ export interface CardEntry {
   handleContextMenu: (e: ReactNS.MouseEvent<HTMLDivElement>) => void;
   /** 打开对话弹窗：菜单里「对话」那一项走这里；带图时直接进入待发送状态（拖拽用）。 */
   openChat: (image?: File) => void;
+  /** 打开对话弹窗并切到「让它帮我…」委托模式。 */
+  openDelegate: () => void;
+  /** 「看看我在干嘛」：仅 signals.screen=true 时截屏并交给宿主视觉理解。 */
+  lookAround: () => void;
   /** 打开待办面板（右键菜单入口）。 */
   openTodo: () => void;
   /** 打开笔记面板（右键菜单入口）。 */
@@ -176,7 +182,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
     );
 
     /** 挂载对话弹窗：弹窗贴在身体命中区右上角，视频框右上角不等于宠物右上角；超出视口夹回。 */
-    const mountChat = (seed: { image?: File; encoded?: EncodedImage }): void => {
+    const mountChat = (seed: { image?: File; encoded?: EncodedImage; delegate?: boolean }): void => {
       if (chatRef.current) chatRef.current.close();
       const hitRect = stage()?.querySelector('.dsh-pet-hit')?.getBoundingClientRect();
       chatRef.current = mountChatDialog({
@@ -187,6 +193,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
         y: hitRect ? hitRect.top + 6 : 8,
         ...(seed.image ? { initialImage: seed.image } : {}),
         ...(seed.encoded ? { initialEncoded: seed.encoded } : {}),
+        ...(seed.delegate ? { initialDelegate: true } : {}),
         // 浏览器侧截屏：getDisplayMedia 抓一帧，系统选择器由用户确认
         capture: captureDisplayFrame,
         onSent: () => {
@@ -201,6 +208,30 @@ export function createCardEntry(rt: CardEntryRuntime) {
 
     /** 打开对话（菜单、悬停 L、拖拽都走这条）；带图时直接进入待发送状态。 */
     const openChat = (image?: File): void => mountChat(image ? { image } : {});
+    /** 打开对话并切到「让它帮我…」委托模式。 */
+    const openDelegate = (): void => mountChat({ delegate: true });
+
+    /** 看看我在干嘛：默认 signals.screen=false 不截屏、不发任何请求。 */
+    const lookAround = (): void => {
+      const observeData = getStateSnapshot()?.sections?.observe?.data as
+        { signals?: { screen?: unknown } } | null | undefined;
+      if (observeData?.signals?.screen !== true) {
+        console.info('[dsh-pet] 视觉理解未开启（observe.signals.screen=false），跳过截屏');
+        return;
+      }
+      void (async () => {
+        try {
+          const encoded = await captureDisplayFrame();
+          const result = await postObserveAnalyze(ROUTE_PATH, cfgRef.current.id, 'web', {
+            mediaType: encoded.mediaType,
+            data: encoded.base64,
+          });
+          if (!result.ok) console.warn('[dsh-pet] 看看我在干嘛失败：' + result.message);
+        } catch (error) {
+          console.warn('[dsh-pet] 看看我在干嘛截屏失败：', error);
+        }
+      })();
+    };
 
     /** 把一张图送进对话：已开着就塞进去（不丢写了一半的字），没开就带图打开。 */
     const openChatWithImage = (file: File): void => {
@@ -437,10 +468,12 @@ export function createCardEntry(rt: CardEntryRuntime) {
           ...(balanceList ? [balanceList] : []),
           { label: MENU_LABELS['show-environment'], action: 'show-environment' },
           { label: MENU_LABELS.observe, action: 'toggle-observe' },
+          { label: MENU_LABELS['observe-look'], action: 'observe-look' },
           { label: MENU_LABELS.todo, action: 'todo', hint: TODO_HOTKEY_HINT },
           { label: MENU_LABELS.note, action: 'note', hint: NOTE_HOTKEY_HINT },
           { label: MENU_LABELS.whisper, action: 'whisper' },
           { label: MENU_LABELS.chat, action: 'chat', hint: CHAT_HOTKEY_HINT },
+          { label: MENU_LABELS.agent, action: 'delegate-agent' },
           ...(memes ? [memes] : []),
           ...(canSleep ? [sleepItem] : []),
         ];
@@ -496,6 +529,8 @@ export function createCardEntry(rt: CardEntryRuntime) {
         card.actions.setTipOn(false);
       },
       openChat,
+      openDelegate,
+      lookAround,
       openNote,
       openTodo,
       startPickPosition,

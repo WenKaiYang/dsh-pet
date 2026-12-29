@@ -578,6 +578,9 @@
       },
       "backFromAway": { "enabled": true, "awaySeconds": 600 }
     },
-    "speak": true
+    "speak": true,
+    // 视觉理解（signals.screen=true 且用户在菜单里点「看看我在干嘛」时）：截图走现有附件管线，
+    // 只发给当前对话模型，不落用户目录；超时 / 失败 / 模型不支持图片回落规则结果。
+    "vision": { "timeoutMs": 20000, "intervalMinutes": 5, "maxPerHour": 6 }
   }
 }

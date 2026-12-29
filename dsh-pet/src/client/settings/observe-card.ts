@@ -93,6 +93,13 @@ export function makeObserveCard(rt: SettingsRuntime): FunctionComponent<ObserveC
                   className: 'dsh-pet-cfg__globalItem',
                   children: toggleCell(t('observeSpeak'), value.speak, busy, (v) => set({ speak: v })),
                 }),
+                h('div', {
+                  key: 'vision',
+                  className: 'dsh-pet-cfg__globalItem',
+                  children: toggleCell(t('observeVision'), value.signals.screen, busy, (v) =>
+                    set({ signals: { ...value.signals, screen: v } }),
+                  ),
+                }),
               ],
             }),
           ],

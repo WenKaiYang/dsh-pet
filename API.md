@@ -57,7 +57,10 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
 | `POST /dsh-pet-7340/balance` | 立即刷新一次余额并弹气泡（可带 `?provider=` 临时改用某一家服务商） |
 | `POST /dsh-pet-7340/environment` | **查环境**：城市 + 天气 |
 | `POST /dsh-pet-7340/observe/toggle` | 翻转桌面观察总开关（写回用户配置并重启桌面 helper） |
-| `POST /dsh-pet-7340/observe/analyze` | 桌面观察的视觉理解（M1 占位，固定回 `unsupported`） |
+| `POST /dsh-pet-7340/observe/analyze` | 视觉理解：分析一张屏幕截图（`observe.signals.screen=true` 才可用；失败/超时回落规则场景） |
+| `POST /dsh-pet-7340/agent/request` | 创建一次代操作委托请求（敏感任务 / 无 CUA / 无会话直接拒绝；默认进入待确认） |
+| `POST /dsh-pet-7340/agent/decide` | 提交确认卡片选择：`once` / `task` / `reject` |
+| `POST /dsh-pet-7340/agent/cancel` | 取消待确认或执行中的委托（急停；状态立即回到 idle） |
 | `POST /dsh-pet-7340/page-visible` | 渲染端上报页面是否可见（**内部通道**） |
 
 ## 四、让它做动作
@@ -165,7 +168,7 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
   "counter": 1755000000007,   // 整份 S 的版本号 = 最后一次写入的编号（顶层，不是叶子）
   "sections": {               // 全局段：所有端共享一份
     "balance": {…}, "workStatus": {…}, "notify": {…}, "config": {…}, "menu": {…}, "focusSession": {…}, "env": {…},
-    "observe": {…}, "capabilities": {…}
+    "observe": {…}, "capabilities": {…}, "agent": {…}
   },
   "pets": {                   // 每只宠物各自一份；键是宠物 id（可含点号，勿切分）
     "main": { "say": {…}, "anim": {…}, "position": {…}, "throw": {…}, "lock": {…}, "sleep": {…} }
@@ -177,6 +180,7 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
 
 - `sections.observe`：桌面观察状态（`enabled` / `active` / `scene` / `since` / `signals`），只含场景与开关，**不含窗口标题或进程名**；开关走 `POST /observe/toggle` 或 `PUT /config` 的 `observe` 字段。
 - `sections.capabilities`：宿主能力位（`desktopHelper` / `observeSignals` / `cua`），启动时写一次、状态变化时更新。
+- `sections.agent`：代操作委托状态（`available` / `unavailableReason` / `phase` / `requestId` / `task` / `deadlineAt` / `progress` / `last`）。`task` 只在确认 / 执行期间保留；`progress` 只含动作类型、应用名与脱敏短语，不含输入文本；终态结果在 `last.result`（done / cancelled / rejected / error）。
 
 **长轮询**：`?since=<上次的顶层 counter>&timeout=<ms>`（成对必填，上限 10s）。有字段改变就
 **立刻返回**，否则一直挂到 `timeout` 到点；返回体与不带参数时一样。

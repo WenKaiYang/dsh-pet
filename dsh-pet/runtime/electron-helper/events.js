@@ -474,6 +474,14 @@ function applyMenuLeaf(leaf) {
   for (const s of sprites) s.menuItems = items;
 }
 
+/** 观察状态叶子 → 记录 signals.screen 开关，供右键「看看我在干嘛」决定是否允许截屏。 */
+function applyObserveLeaf(leaf) {
+  const data = leaf && leaf.data && typeof leaf.data === 'object' ? leaf.data : null;
+  const signals = data && data.signals && typeof data.signals === 'object' ? data.signals : null;
+  const screenOn = signals ? signals.screen === true : false;
+  for (const s of sprites) s.observeScreenEnabled = screenOn;
+}
+
 /** 跑一拍 /state。返回 true = 按长轮询命中（宿主支持长轮询，可以立刻再请求）。 */
 async function pollStateOnce() {
   try {
@@ -490,6 +498,7 @@ async function pollStateOnce() {
       stateBaseline = S.flattenCounters(s); // 首拉：只记基线，不渲染（避免启动/重载时重放旧气泡）
       // 第三方菜单项是状态而不是事件：首拉就要装上，否则 helper 重启后要等下次注册才出现
       applyMenuLeaf(s.sections ? s.sections.menu : null);
+      applyObserveLeaf(s.sections ? s.sections.observe : null);
       // 睡觉同样是状态：helper 重启 / 重载配置后宿主仍记着它在睡，这里必须补一次；
       // 否则渲染端显示醒着，而宿主因「已在睡」不回写叶子，只能等宿主重启才恢复。
       for (const [petId, entry] of Object.entries((s && s.pets) || {})) {
@@ -503,6 +512,7 @@ async function pollStateOnce() {
       else if (change.path === 'sections.env') applyEnvLeaf(change.leaf);
       else if (change.path === 'sections.workStatus') applyWorkStatusLeaf(change.leaf);
       else if (change.path === 'sections.menu') applyMenuLeaf(change.leaf);
+      else if (change.path === 'sections.observe') applyObserveLeaf(change.leaf);
       else if (change.path.startsWith('pets.') && change.path.endsWith('.say')) {
         // 宠物 id 允许含点号：按前缀/后缀切片，绝不 split('.')
         applySayLeaf(change.path.slice('pets.'.length, -'.say'.length), change.leaf);

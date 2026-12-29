@@ -133,4 +133,33 @@ describe('observe/reactor —— 场景与规则冷却', () => {
     const second = r.onSample({ sample: IDLE, now: night + 10 * MIN, muted: false });
     assert.deepEqual(second.events, []);
   });
+
+  test('会议场景强制静默：不触发任何规则，离开会议后补发', () => {
+    const cfg = cfgWith({});
+    const r = createObserveReactor({ config: () => cfg });
+    const night = new Date(2026, 11, 29, 23, 40, 0).getTime();
+    const meeting: ObserveSample = { app: 'Teams.exe', idleSeconds: 1, locked: false };
+    const inMeeting = r.onSample({ sample: meeting, now: night, muted: false });
+    assert.equal(inMeeting.scene, 'meeting');
+    assert.deepEqual(inMeeting.events, []);
+    // 离开会议后深夜提醒仍按冷却补发一次
+    const after = r.onSample({ sample: IDLE, now: night + MIN, muted: false });
+    assert.deepEqual(
+      after.events.map((e) => e.rule),
+      ['lateNight'],
+    );
+  });
+
+  test('离开后直接进入会议场景不触发回来问候', () => {
+    const cfg = cfgWith({});
+    const r = createObserveReactor({ config: () => cfg });
+    r.onSample({ sample: AWAY, now: T0, muted: false });
+    const meeting = r.onSample({
+      sample: { app: 'Teams.exe', idleSeconds: 1, locked: false },
+      now: T0 + MIN,
+      muted: false,
+    });
+    assert.equal(meeting.scene, 'meeting');
+    assert.deepEqual(meeting.events, []);
+  });
 });

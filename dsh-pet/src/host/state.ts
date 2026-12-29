@@ -22,7 +22,16 @@ export interface StateLeaf {
  *  页面不是发起方，只能靠这个信号知道配置被别处改过；保存 / 同步配置的调用方自己拿到了成品聚合，
  *  所以不写。 */
 export type SectionName =
-  'balance' | 'workStatus' | 'notify' | 'config' | 'menu' | 'focusSession' | 'env' | 'observe' | 'capabilities';
+  | 'balance'
+  | 'workStatus'
+  | 'notify'
+  | 'config'
+  | 'menu'
+  | 'focusSession'
+  | 'env'
+  | 'observe'
+  | 'capabilities'
+  | 'agent';
 
 /** 每宠物段（say = 要说的话；anim = 要播的动画名；position = 要挪到的位置；throw = 要给的初速度；
  *  lock = 占用锁状态；sleep = 睡觉状态）。
@@ -121,6 +130,8 @@ export class PollStateStore {
       observe: emptyLeaf(),
       // 宿主能力位（桌面 helper / 观察信号 / DSH 内置 CUA）：启动时写一次，状态变化时更新。
       capabilities: emptyLeaf(),
+      // 代操作委托状态（确认 / 执行 / 最近结果）：由 host/agent 服务写入，对话面板读取渲染。
+      agent: emptyLeaf(),
     };
     this.pets = new Map();
     this.waiters = new Set();

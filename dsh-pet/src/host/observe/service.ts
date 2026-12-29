@@ -220,8 +220,9 @@ export function createObserveService(deps: ObserveServiceDeps): ObserveService {
       publishObserve();
 
       // 场景切换：专注 / 会议只切安静动画，不弹气泡；摸鱼由规则事件负责。
+      // muted（Agent 操作中 / 无可用宠物）时连场景动画也一并让路，不覆盖 CUA 叙事动画。
       const conf = speaker ? (findPetInstance(merged, speaker.id)?.conf ?? {}) : {};
-      if (result.sceneChanged && speaker && (result.scene === 'focus' || result.scene === 'meeting')) {
+      if (!muted && result.sceneChanged && speaker && (result.scene === 'focus' || result.scene === 'meeting')) {
         const tier = result.scene === 'focus' ? OBSERVE_TIER.focus : OBSERVE_TIER.meeting;
         perform(speaker, conf, cfg, main, null, tier, now);
       }

@@ -46,6 +46,10 @@ import { join } from 'node:path';
 import type { PetRouteDeps } from './routes/types.ts';
 import { createObserveService } from './observe/service.ts';
 import { observeConfigOf } from './observe/config.ts';
+import { createObserveVision } from './observe/vision.ts';
+import { createAgentDelegator } from './agent/service.ts';
+import { AGENT_AUDIT_FILE, createAgentAudit } from './agent/audit.ts';
+import { createDshDispatch } from './agent/dsh-dispatch.ts';
 import { cuaAvailable } from './cua/probe.ts';
 import { createCuaNarrator } from './cua/service.ts';
 import { hasGraphicalDisplay } from './helper-process.ts';
@@ -106,6 +110,29 @@ export function apply(ctx: any): void {
     observeSignals: hasGraphicalDisplay(),
     cua: cuaAvailable(ctx),
   });
+  // 观察视觉理解：路由在 signals.screen=false 时会提前拒绝，这里只提供闸门与模型调用。
+  const observeVision = createObserveVision({
+    ctx,
+    observeConfig: () => observeConfigOf(readAllConfig(configPaths).main),
+  });
+  // 代操作委托：确认后把任务投递进当前 DSH 会话（方案 A），执行与授权仍归内置 CUA。
+  const agentAudit = createAgentAudit(join(userRoot, AGENT_AUDIT_FILE), log);
+  const agentDelegator = createAgentDelegator({
+    state,
+    log,
+    audit: agentAudit,
+    dispatch: createDshDispatch(setup.optionalService),
+    getService: setup.optionalService,
+    isCuaAvailable: () => cuaAvailable(ctx),
+    onStopped: () => cuaNarrator.reset(),
+  });
+  ctx.effect(() => agentDelegator.attach(ctx), 'dsh-pet: agent delegator');
+  ctx.effect(
+    () => () => {
+      void agentAudit.flush();
+    },
+    'dsh-pet: agent audit',
+  );
   const social = createSocialFeature({
     ctx,
     configPaths,
@@ -271,6 +298,9 @@ export function apply(ctx: any): void {
     balance: { list: listBalanceProviders },
     // 长期记忆实现目录：设置页据此渲染下拉，配置项 memoryProvider 的取值就来自它
     memory: { list: listChatMemoryProviders },
+    // 代操作委托服务（状态在 sections.agent，路由做参数校验与转发）
+    agent: agentDelegator,
+    observeVision,
   };
   const httpRoute = createHttpRoute(deps);
   const petRoute = httpRoute.handlePetRoute;

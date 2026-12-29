@@ -53,12 +53,16 @@ Object.assign(PetSprite.prototype, {
       { label: S.MENU_LABELS['show-environment'], action: 'show-environment' },
       // 「观察桌面」：翻转顶层 observe.enabled（POST /observe/toggle），由宿主写回配置。
       { label: S.MENU_LABELS.observe, action: 'toggle-observe' },
+      // 「看看我在干嘛」：signals.screen=true 时截一帧并交宿主视觉理解。
+      { label: S.MENU_LABELS['observe-look'], action: 'observe-look' },
       // 「待办事项」是待办面板的唯一入口（单击宠物不再弹面板），排在余额之后。
       { label: S.MENU_LABELS.todo, action: 'todo', hint: S.TODO_HOTKEY_HINT },
       // 「笔记」紧跟待办：两者是同一件事的两面（什么时候做什么 / 这件事怎么做的）。
       { label: S.MENU_LABELS.note, action: 'note', hint: S.NOTE_HOTKEY_HINT },
       { label: S.MENU_LABELS.whisper, action: 'whisper' },
       { label: S.MENU_LABELS.chat, action: 'chat', hint: S.CHAT_HOTKEY_HINT },
+      // 「让它帮我…」：打开对话窗并切到代操作委托模式（与网页端同一入口）。
+      { label: S.MENU_LABELS.agent, action: 'delegate-agent' },
     ];
     // 「配图」：与浏览器端同一份分支（纳入对话的配图 / 其他），点一张就用它说一句；没有可用图时
     // 返回 null，整项不出现。数据来自拍平层吹入的条目级字段（this.pet.memes / chatImageEnabled /
@@ -168,6 +172,10 @@ Object.assign(PetSprite.prototype, {
       S.postAction(BASE + '/observe/toggle', {}).catch(() => {});
       return;
     }
+    if (leaf.action === 'observe-look') {
+      void this.lookAroundFromMenu();
+      return;
+    }
     if (leaf.action === 'whisper') {
       // leaf.image 只在「配图」菜单的子项上出现：指定这一句用哪张图，其余入口不带（仍随机抽图）。
       this.showWhisperFromMenu(leaf.image); // 立即让 host 强制新生成一句并展示（绕过节流；展示路径与周期触发一致）
@@ -175,6 +183,13 @@ Object.assign(PetSprite.prototype, {
     }
     if (leaf.action === 'chat') {
       this.showChatFromMenu(); // 打开对话弹窗（记忆经 host /chat 读写，浏览器/桌面同一实例共享）
+      return;
+    }
+    if (leaf.action === 'delegate-agent') {
+      this.showChatFromMenu(); // 对话窗内切到代操作委托入口
+      if (this.chatMount && typeof this.chatMount.setDelegateMode === 'function') {
+        this.chatMount.setDelegateMode(true);
+      }
       return;
     }
     if (leaf.action === 'todo') {
@@ -341,6 +356,24 @@ Object.assign(PetSprite.prototype, {
       resized: true,
       previewUrl: 'data:' + shot.mediaType + ';base64,' + shot.data,
     };
+  },
+
+  /** 「看看我在干嘛」：仅 signals.screen=true 时截屏并交宿主视觉理解；关闭时零截屏零请求。 */
+  async lookAroundFromMenu() {
+    if (this.observeScreenEnabled !== true) {
+      console.info('[dsh-pet] 视觉理解未开启（observe.signals.screen=false），跳过截屏');
+      return;
+    }
+    try {
+      const encoded = await this.captureEncoded();
+      const result = await S.postObserveAnalyze(BASE, this.pet.id, 'desktop', {
+        mediaType: encoded.mediaType,
+        data: encoded.base64,
+      });
+      if (!result.ok) console.warn('[dsh-pet] 看看我在干嘛失败：' + result.message);
+    } catch (error) {
+      console.warn('[dsh-pet] 看看我在干嘛截屏失败：', error);
+    }
   },
 
   /** 截图快捷键：弹窗开着就把图塞进当前弹窗，没开就带着图打开；截不到也开弹窗把原因写出来。 */

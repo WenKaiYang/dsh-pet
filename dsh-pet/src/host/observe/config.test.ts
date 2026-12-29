@@ -55,4 +55,20 @@ describe('observe/config —— 默认值、读取与白名单校验', () => {
     assert.equal(isValidHhMm('24:00'), false);
     assert.equal(isValidHhMm('23:60'), false);
   });
+
+  test('vision 分频与超时：越界夹取，非法回落默认并告警；parse 拒绝类型错误', () => {
+    const warnings: string[] = [];
+    const clamped = normalizeObserveConfig(
+      { vision: { timeoutMs: 100, intervalMinutes: 99999, maxPerHour: 999 } },
+      (m) => warnings.push(m),
+    );
+    assert.deepEqual(clamped.vision, { timeoutMs: 1000, intervalMinutes: 1440, maxPerHour: 60 });
+    const fallback = normalizeObserveConfig({ vision: { timeoutMs: 'fast' } }, (m) => warnings.push(m));
+    assert.deepEqual(fallback.vision, OBSERVE_DEFAULTS.vision);
+    assert.ok(warnings.length > 0);
+    const parsed = parseObserveConfig({ vision: { timeoutMs: 5000, maxPerHour: 3 } });
+    assert.deepEqual(parsed?.vision, { timeoutMs: 5000, intervalMinutes: 5, maxPerHour: 3 });
+    assert.equal(parseObserveConfig({ vision: { timeoutMs: 0 } }), null);
+    assert.equal(parseObserveConfig({ vision: 'fast' }), null);
+  });
 });

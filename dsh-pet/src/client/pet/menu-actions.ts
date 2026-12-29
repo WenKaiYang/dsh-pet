@@ -35,6 +35,10 @@ export interface MenuActionDeps {
   resetPosition: () => void;
   /** 打开对话弹窗。 */
   openChat: () => void;
+  /** 打开对话弹窗并切到代操作委托模式；缺省 = 同 openChat。 */
+  openDelegate?: () => void;
+  /** 「看看我在干嘛」：截屏并请求宿主视觉理解；缺省 = 当前载体无此入口。 */
+  lookAround?: () => void;
   /** 打开待办面板。 */
   openTodo: () => void;
   /** 打开笔记面板。 */
@@ -181,6 +185,10 @@ export function createMenuActions(deps: MenuActionDeps): MenuActions {
       fireAction(ROUTE_PATH + '/observe/toggle', '桌面观察开关');
       return;
     }
+    if (leaf.action === 'observe-look') {
+      deps.lookAround?.();
+      return;
+    }
     if (leaf.action === 'whisper') {
       // 手动碎碎念：文本随长轮询送达，不受 whisperEnabled 限制；surface 必填，本页面就是网页端。
       console.info('[dsh-pet] 菜单触发碎碎念 pet=' + petId + (leaf.image ? ' image=' + leaf.image : ''));
@@ -192,6 +200,11 @@ export function createMenuActions(deps: MenuActionDeps): MenuActions {
     }
     if (leaf.action === 'chat') {
       deps.openChat();
+      return;
+    }
+    if (leaf.action === 'delegate-agent') {
+      // 「让它帮我…」：打开对话窗并直接切到代操作委托模式。
+      (deps.openDelegate ?? deps.openChat)();
       return;
     }
     if (leaf.action === 'todo') {

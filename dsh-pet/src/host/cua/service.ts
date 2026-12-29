@@ -42,6 +42,8 @@ export interface CuaNarrator {
   attach(ctx: unknown): () => void;
   /** 是否有 Agent 正在用 CUA 操作（观察提醒据此静默让路）。 */
   isActive(): boolean;
+  /** 代操作被取消 / 异常结束：清掉进行中的活跃计时与完成尾巴，不再补发「搞定啦～」。 */
+  reset(): void;
   /** 清理挂起的定时器。 */
   dispose(): void;
 }
@@ -242,6 +244,14 @@ export function createCuaNarrator(deps: CuaNarratorDeps): CuaNarrator {
     clearDoneTimer();
   };
 
+  const reset = (): void => {
+    clearDoneTimer();
+    activeOps = 0;
+    waiting = false;
+    lastActivityAt = -Infinity;
+    lastNarratedAt = -Infinity;
+  };
+
   return {
     attach(ctx: unknown): () => void {
       const c = ctx as { on?: (event: string, handler: (...args: unknown[]) => void) => (() => void) | void } | null;
@@ -274,6 +284,7 @@ export function createCuaNarrator(deps: CuaNarratorDeps): CuaNarrator {
     isActive(): boolean {
       return waiting || activeOps > 0 || doneTimer !== null || now() - lastActivityAt < ACTIVE_TAIL_MS;
     },
+    reset,
     dispose,
   };
 }

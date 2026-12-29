@@ -592,4 +592,49 @@ export const PANEL_CSS = `
 .pet-chat-tip.is-on {
   opacity: 1;
 }
+
+/* 代操作委托卡片：确认 / 进度 / 最近结果 / 不可用说明 */
+.pet-chat-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${px(SIZE.gapTight)};
+  flex: 0 0 auto;
+  padding: ${px(SIZE.gapTight)} ${px(SIZE.tabPadX)};
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  font: var(--dsw-font-xxs-12);
+}
+
+.pet-chat-agent.is-confirm {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.pet-chat-agent-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pet-chat-agent-note {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pet-chat-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${px(SIZE.gapTight)};
+}
+
+.pet-chat-agent.is-unavailable {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.pet-chat-delegate.is-on {
+  background: var(--dsw-alias-bg-multi-select);
+  color: var(--dsw-alias-label-primary);
+}
 `;

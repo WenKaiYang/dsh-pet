@@ -94,7 +94,8 @@ export function createObserveReactor(deps: { config: () => ObserveConfig }): Obs
       }
 
       const events: { rule: ObserveRule; tier: number }[] = [];
-      if (muted) return { scene, sceneChanged, sceneSince, events };
+      // 会议场景强制静默：不弹气泡、不出声（场景本身照常更新）。
+      if (muted || scene === 'meeting') return { scene, sceneChanged, sceneSince, events };
 
       // 回来问候：从 away 回到任何非 away 场景时一次。
       if (prevScene === 'away' && scene !== 'away' && cfg.rules.backFromAway.enabled) {

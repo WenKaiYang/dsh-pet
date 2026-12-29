@@ -314,6 +314,10 @@ export const zh = {
   observeRuleBack: '回来问候',
   observeRuleBackHint: '离开 10 分钟后回来时问候一次。',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  agentAuditFile: '代操作审计日志',
+  observeVision: '视觉理解（看看我在干嘛）',
+  observeVisionHint:
+    '开启后右键「看看我在干嘛」会把当前屏幕截图发送给当前对话模型（DSH 当前模型）；模型失败或超时会回落纯规则判断，不保存截图。',
 };
 
 /** 文案键；zh 的键集即全集。 */

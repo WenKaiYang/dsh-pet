@@ -1,6 +1,6 @@
 # 桌面观察与代操作实施计划
 
-- 状态：G0、G1、G2 已完成（「看看我在干嘛」菜单项与观察中常驻标识延后到 M4，依赖视觉理解）；全量门禁通过
+- 状态：G0、G1、G2、G3、G4 已完成（G3 走方案 A；G4 视觉理解含「看看我在干嘛」菜单项与设置页开关，观察中常驻标识仍延后）；全量门禁通过
 - 修订依据：2026-12-29 本机 DSH 接口探测 + ChatGPT / DeepSeek 方案调研
 - 开发分支：`feature/pet-desktop-observe`（从 `main` 创建）
 - 关联文档：`FEATURES.md`（工作状态联动）、`API.md`、`CORDIS.md`
@@ -140,7 +140,12 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 
 桌宠不能直接调用 Agent 作用域工具，两条候选通道，M3 开工前先探测再定：
 
-- **方案 A（优先探测）**：宿主把任务推进当前 DSH 会话，由会话里的 PTC Agent（自带 `cua` / `cua_run_code`）执行；桌宠监听 CUA 事件做叙事，复用 DSH 自带的授权卡片与停止按钮。待确认：DSH 是否向宿主插件暴露会话输入接口（`ctx.get(...)` 或 routes）。
+- **方案 A（已探测可行，G3-0 结论）**：宿主把任务推进当前 DSH 会话，由会话里的 PTC Agent（自带 `cua` / `cua_run_code`）执行；桌宠监听 CUA 事件做叙事，复用 DSH 自带的授权卡片与停止按钮。
+  - 本机 DSH Desktop 0.4.0-rc.1（`app.asar` 内 `@deepseek-ai/dsh-agent` 与 `@deepseek-ai/dsh-api-session-controller`）已确认提供宿主进程内接口：
+    - 公开 Agent 句柄（README「The handle's methods route identified user-role messages into the agent's inbox」）：`ctx.agents.get(sessionId)` 拿在线 Agent，经 `agent.followup(UserMessage)`（新一轮）/ `steer(UserMessage)`（下一步插入）/ `inject(UserMessage)`（只注入模型上下文）投递；`UserMessage` 由 `@deepseek-ai/dsh-llm` 的 `createUserMessage({ content, source })` 构造，`source.kind` 可带插件名。
+    - 宿主服务 `ctx.sessionController`：`resolveAgent(sessionId)` 可解析 / 恢复普通会话（含冷会话），`prompt(SessionPromptRequest, signal)` 走完整提示准入（附件、队列 / steer 模式、去重）。
+  - 结论：G3 走方案 A。优先用 `sessionController.prompt`（能恢复冷会话并复用附件 / 队列语义）；若 DSH 版本变化导致该服务不可用，降级用 `ctx.agents.get(sessionId)` 的 `followup`（仅在线会话，提示词为纯文本）。两者都不涉及自建输入注入，授权仍由 DSH CUA 自身流程负责。
+  - 仍需在 G3 解决的问题：如何确定「当前会话」（`ctx.on('session/event')` / 会话列表）；`source` 归属与审计字段；目标会话预设不含 CUA 时明确提示不可用。
 - **方案 B（备选）**：宿主拉起 `dsh --profile cua-mcp` 子进程作为标准 MCP stdio 客户端，调用 `cua_get_api_reference` / `cua_run_code` / `cua_reset`；权限请求通过 MCP elicitation 转成桌宠对话窗的确认卡片（允许这一次 / 允许本任务 / 拒绝）。适用于独立模式之外、无会话可用的场景。
 
 无论哪条通道：对话窗里的委托确认卡片、任务进度气泡、取消按钮、审计日志（本地 `agent-audit.jsonl`，只记动作类型 / 应用名 / 时间，不记文本内容）都由桌宠侧提供；**不新增自己的输入注入代码**。
@@ -167,7 +172,7 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 ## 9. 风险与未决
 
 - 用户层 DSH 若未启用内置「自动电脑操作」或会话用的是不含 CUA 的预设，M2 只体现为能力不可用。
-- 方案 A 依赖的 DSH 会话输入接口尚未确认，M3 先探测。
+- ~~方案 A 依赖的 DSH 会话输入接口尚未确认，M3 先探测。~~ 已确认可行（见第 6 节 G3-0 结论）：`ctx.sessionController.prompt` / `ctx.agents.get(...).followup`。剩余风险是 DSH 小版本间宿主服务名或 `UserMessage` 构造签名变化，G3 需做软探测与降级。
 - Windows 前台窗口探测若 PowerShell 不可用（受限环境），降级为仅空闲时间 + CUA 事件。
 - 观察隐私：默认只读窗口标题 / 进程名、不截屏、不落盘；开启截屏分析时设置页明确告知会发送给哪个模型。
 - 新动画素材制作周期长，M1 全程用现有动画回落。
@@ -252,11 +257,13 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 
 ### 10.4 G3 · 代操作触发（对应 M3，建议 2–3 天）
 
+> 状态：已完成（`src/host/agent/`、`src/host/routes/agent.ts`、`sections.agent`、对话窗委托入口与确认/进度/停止 UI、审计日志与设置页路径展示）。
+
 目标：用户从桌宠侧发起「帮我做…」，执行仍由 DSH 内置 CUA 完成；桌宠负责委托确认、进度、取消与审计。
 
 | 任务 | 内容 | 涉及位置 |
 | --- | --- | --- |
-| G3-0 | 先探测方案 A：DSH 宿主插件是否可向当前会话注入消息；把结论写回本文档“未决”节，不可用则转方案 B | 调研记录 |
+| G3-0 | 先探测方案 A：DSH 宿主插件是否可向当前会话注入消息；把结论写回本文档“未决”节，不可用则转方案 B（**已完成**：本机 0.4.0-rc.1 确认 `ctx.sessionController.prompt` 与 `ctx.agents.get(id).followup/steer` 可用，结论见第 6 节） | 调研记录 |
 | G3-1 | 委托入口与确认卡片：对话窗 / 右键「让它帮我…」；`允许这一次 / 允许本任务 / 拒绝`；超时默认拒绝 | `src/client/chat/`、`src/host/routes/` |
 | G3-2 | 方案 A（会话委托）或方案 B（`dsh --profile cua-mcp` 子进程 + MCP stdio 客户端，elicitation 转桌宠确认卡）实现 | `src/host/agent/` |
 | G3-3 | 进度、取消与急停：取消映射到 DSH stop / `cua_reset`；对话窗停止按钮 + 快捷键；输入释放依赖 CUA 自身清理语义并在状态里回报 | `src/host/agent/`、`src/client/chat/` |
@@ -274,6 +281,8 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 - 新增单测全部通过，全量门禁通过。
 
 ### 10.5 G4 · 视觉理解（可选，对应 M4，建议 1–2 天）
+
+> 状态：已完成（`src/host/observe/vision.ts`、`/observe/analyze`、右键「看看我在干嘛」、设置页「视觉理解」开关与 `observe.vision` 分频/超时配置）。
 
 目标：在 `signals.screen = true` 时按需 / 低频用现有 `ctx.llm` 视觉能力理解屏幕内容，增强场景判断，失败必降级。
 

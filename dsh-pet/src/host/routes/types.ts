@@ -7,6 +7,8 @@
  * @module dsh-pet/src/host/routes/types
  */
 import type { ChatMemoryMessage } from '../chat.ts';
+import type { AgentDelegator } from '../agent/service.ts';
+import type { ObserveVision } from '../observe/vision.ts';
 import type { BalanceCatalog } from '../balance/types.ts';
 import type { MemoryCatalog } from '../chat-memory-provider.ts';
 import type { ConfigPaths } from '../config.ts';
@@ -178,4 +180,8 @@ export interface PetRouteDeps {
   readonly memory: { list: () => MemoryCatalog };
   /** 余额服务商目录（配置项 `balanceProvider` 的取值来源）。 */
   readonly balance: { list: () => BalanceCatalog };
+  /** 代操作委托服务（请求 / 确认 / 取消；状态在 sections.agent）。 */
+  readonly agent: AgentDelegator;
+  /** 桌面观察视觉理解服务（signals.screen 开关 + 频率闸门 + 模型调用）。 */
+  readonly observeVision: ObserveVision;
 }

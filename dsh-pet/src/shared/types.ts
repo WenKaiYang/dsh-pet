@@ -301,4 +301,13 @@ export interface ObserveConfig {
   rules: ObserveRuleConfigs;
   /** 观察类提醒是否朗读（仍受语音总开关与静音时段约束）。 */
   speak: boolean;
+  /** 视觉理解（signals.screen=true 时生效）的分频与超时上限。 */
+  vision: {
+    /** 单次分析超时（毫秒）；模型超时回落纯规则结果。 */
+    timeoutMs: number;
+    /** 周期分析最小间隔（分钟，低频上限）。 */
+    intervalMinutes: number;
+    /** 滚动 1 小时最多分析次数。 */
+    maxPerHour: number;
+  };
 }

@@ -6,6 +6,7 @@
  * @module dsh-pet/src/shared/chat/dialog
  */
 import { ROUTE_PATH } from '../constants.ts';
+import { agentBaseOfChatUrl } from '../agent.ts';
 import { createChatDom } from './dom.ts';
 import { createCompositionWatch, decideEnter } from './enter.ts';
 import type { EncodedImage } from './encode.ts';
@@ -33,6 +34,8 @@ export interface ChatDialogMount {
   setImageFile: (file: File) => Promise<boolean>;
   /** 在弹窗里显示一条临时提示（截图失败这类原因，超时自动收起）。 */
   flash: (text: string) => void;
+  /** 切换「让它帮我…」委托模式（右键菜单直接以该模式打开）。 */
+  setDelegateMode: (on: boolean) => void;
 }
 
 /** 发送接线需要的元素与回调。 */
@@ -51,16 +54,29 @@ interface SendBinding {
   readonly validateLength: () => boolean;
   /** 非错误提示（"图片还在处理"这类）。 */
   readonly notify: (text: string) => void;
+  /** 是否「让它帮我做」委托模式。 */
+  readonly isDelegateMode: () => boolean;
+  /** 提交委托任务；返回是否接受（成功由调用方清空输入框）。 */
+  readonly submitDelegate: (text: string) => Promise<boolean>;
+  /** 输入框内容变化后重算宽度。 */
+  readonly resize: () => void;
 }
 
-/** 点弹窗外或按 Esc 关闭；返回解绑函数。 */
-function bindDismiss(root: HTMLElement, isClosed: () => boolean, onDismiss: () => void): () => void {
+/** 点弹窗外或按 Esc 关闭；Esc 先交给 onEscape（委托急停），返回 true 时阻止关闭。 */
+function bindDismiss(
+  root: HTMLElement,
+  isClosed: () => boolean,
+  onDismiss: () => void,
+  onEscape?: () => boolean,
+): () => void {
   const onPointerDown = (e: MouseEvent): void => {
     if (isClosed() || root.contains(e.target as Node)) return;
     onDismiss();
   };
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') onDismiss();
+    if (e.key !== 'Escape') return;
+    if (onEscape?.()) return;
+    onDismiss();
   };
   document.addEventListener('mousedown', onPointerDown, true);
   document.addEventListener('keydown', onKeyDown, true);
@@ -81,6 +97,25 @@ function bindSend(binding: SendBinding): void {
     }
     const text = binding.input.value.trim();
     if (!text || !binding.validateLength()) return;
+    if (binding.isDelegateMode()) {
+      binding.err.style.display = 'none';
+      sending = true;
+      binding.input.disabled = true;
+      binding
+        .submitDelegate(text)
+        .then((ok) => {
+          if (!ok) return;
+          binding.input.value = '';
+          binding.resize();
+          binding.notify('已提交委托请求');
+        })
+        .finally(() => {
+          sending = false;
+          binding.input.disabled = false;
+          if (!binding.isClosed()) binding.input.focus();
+        });
+      return;
+    }
     binding.err.style.display = 'none';
     sending = true;
     binding.input.disabled = true;
@@ -153,6 +188,8 @@ export interface ChatDialogOptions {
    * 给了也用不上时（环境不能录音）按钮不出现，见 createChatDom。
    */
   hearUrl?: string;
+  /** 打开时直接切到「让它帮我…」委托模式（右键菜单入口用）。 */
+  initialDelegate?: boolean;
 }
 
 /** 挂载一个对话输入弹窗（两端共用；位置为视口坐标，超出 clamp 矩形自动夹回）。
@@ -165,8 +202,13 @@ export function mountChatDialog(opts: ChatDialogOptions): ChatDialogMount {
   const baseUrl = opts.baseUrl ?? ROUTE_PATH + '/chat';
   // `surface` 必填（宿主校验）；这个 URL 只用于 POST 发送——GET 读记忆那条路不需要它
   const withPet = baseUrl + '?pet=' + encodeURIComponent(petId) + '&surface=' + surface;
-  const dom = createChatDom({ capture: opts.capture, hearUrl: opts.hearUrl ?? hearUrlOf(baseUrl) });
+  const dom = createChatDom({
+    capture: opts.capture,
+    hearUrl: opts.hearUrl ?? hearUrlOf(baseUrl),
+    agentBase: agentBaseOfChatUrl(baseUrl),
+  });
   const { root, input, err } = dom;
+  if (opts.initialDelegate) dom.setDelegateMode(true);
 
   let bounds: ChatClampRect;
   const place = (): void => {
@@ -203,7 +245,12 @@ export function mountChatDialog(opts: ChatDialogOptions): ChatDialogMount {
     root.remove();
     if (onClose) onClose();
   };
-  unbindDismiss = bindDismiss(root, () => closed, close);
+  unbindDismiss = bindDismiss(
+    root,
+    () => closed,
+    close,
+    () => dom.cancelAgentIfActive(),
+  );
   bindSend({
     input,
     err,
@@ -217,6 +264,9 @@ export function mountChatDialog(opts: ChatDialogOptions): ChatDialogMount {
     isEncoding: () => dom.isEncoding(),
     validateLength: dom.validateLength,
     notify: (text) => dom.flash(text),
+    isDelegateMode: dom.isDelegateMode,
+    submitDelegate: dom.submitDelegate,
+    resize: dom.resizeInput,
   });
   // 截屏按钮的接线在 dom 里（依赖注入的 capture），这里只负责发送与关闭
 
@@ -236,5 +286,6 @@ export function mountChatDialog(opts: ChatDialogOptions): ChatDialogMount {
     setEncoded: dom.setEncoded,
     setImageFile: dom.setImageFile,
     flash: dom.flash,
+    setDelegateMode: dom.setDelegateMode,
   };
 }

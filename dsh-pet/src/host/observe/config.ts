@@ -72,13 +72,37 @@ export function normalizeObserveConfig(raw: unknown, warn?: Warn): ObserveConfig
     : excludeFallback(raw.excludeApps, d.excludeApps, warn);
   const rules = rulesOf(raw.rules, d.rules, warn);
   const speak = boolOr(raw.speak, d.speak, 'observe.speak', warn);
-  return { enabled, pollMs, signals, quietHours, excludeApps, rules, speak };
+  const vision = visionOf(raw.vision, d.vision, warn);
+  return { enabled, pollMs, signals, quietHours, excludeApps, rules, speak, vision };
+}
+
+function visionOf(raw: unknown, fallback: ObserveConfig['vision'], warn?: Warn): ObserveConfig['vision'] {
+  if (raw === undefined) return { ...fallback };
+  if (!isRecord(raw)) {
+    warn?.('observe.vision 应为对象，已回落默认');
+    return { ...fallback };
+  }
+  const clampNum = (key: keyof ObserveConfig['vision'], min: number, max: number): number => {
+    const value = raw[key];
+    if (value === undefined) return fallback[key];
+    if (!positive(value)) {
+      warn?.(`observe.vision.${key} 应为正数，已回落默认`);
+      return fallback[key];
+    }
+    return Math.min(max, Math.max(min, Math.round(value)));
+  };
+  return {
+    timeoutMs: clampNum('timeoutMs', 1000, 120_000),
+    intervalMinutes: clampNum('intervalMinutes', 1, 1440),
+    maxPerHour: clampNum('maxPerHour', 1, 60),
+  };
 }
 
 function cloneDefaults(): ObserveConfig {
   return {
     ...OBSERVE_DEFAULTS,
     signals: { ...OBSERVE_DEFAULTS.signals },
+    vision: { ...OBSERVE_DEFAULTS.vision },
     quietHours: [...OBSERVE_DEFAULTS.quietHours] as [string, string],
     excludeApps: [...OBSERVE_DEFAULTS.excludeApps],
     rules: {
@@ -216,6 +240,12 @@ export function parseObserveConfig(raw: unknown): ObserveConfig | null {
   if (raw.excludeApps !== undefined && stringList(raw.excludeApps) === null) return null;
   if (raw.rules !== undefined && !rulesValid(raw.rules)) return null;
   if (raw.speak !== undefined && typeof raw.speak !== 'boolean') return null;
+  if (raw.vision !== undefined) {
+    if (!isRecord(raw.vision)) return null;
+    for (const key of ['timeoutMs', 'intervalMinutes', 'maxPerHour'] as const) {
+      if (raw.vision[key] !== undefined && !positive(raw.vision[key])) return null;
+    }
+  }
   return normalizeObserveConfig(raw);
 }
 

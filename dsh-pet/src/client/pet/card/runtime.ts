@@ -219,6 +219,8 @@ export function createCardRuntime(rt: PetRuntime) {
       faceLeft: () => actions.setFacing('left'),
       isFacingRight: () => card.facingRef.current === 'right',
       openChat: () => entryRef.current?.openChat(),
+      openDelegate: () => entryRef.current?.openDelegate(),
+      lookAround: () => entryRef.current?.lookAround(),
       openNote: () => entryRef.current?.openNote(),
       openTodo: () => entryRef.current?.openTodo(),
       petId: cfg.id,

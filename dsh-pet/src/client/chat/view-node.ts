@@ -188,6 +188,79 @@ export function confirmNode(rt: ChatPanelRuntime, state: ChatPanelState): unknow
   });
 }
 
+/** 代操作委托卡片：确认 / 执行进度（含停止） / 最近结果 / 不可用说明。 */
+export function agentNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown {
+  const { h, t } = rt;
+  const a = state.agent;
+  const lastText = (): string => {
+    if (a.last === null) return '';
+    if (a.last.result === 'done') return t('agentLastDone');
+    if (a.last.result === 'cancelled') return t('agentLastCancelled');
+    if (a.last.result === 'rejected') return t('agentLastRejected');
+    if (a.last.reason === 'sensitive-app' || a.last.reason === 'denied-sensitive-app') return t('agentLastSensitive');
+    return t('agentLastError');
+  };
+  if (a.phase === 'confirming' && a.requestId !== null) {
+    const seconds = a.deadlineAt === null ? 0 : Math.max(0, Math.ceil((a.deadlineAt - Date.now()) / 1000));
+    return h('div', {
+      className: 'pet-chat-agent is-confirm',
+      role: 'alertdialog',
+      children: [
+        h('div', { className: 'pet-chat-agent-text', children: t('agentConfirm', { task: a.task }) }),
+        h('div', { className: 'pet-chat-agent-note', children: t('agentConfirmCountdown', { seconds }) }),
+        h('div', {
+          className: 'pet-chat-agent-actions',
+          children: [
+            h('button', {
+              type: 'button',
+              className: 'pet-chat-tool',
+              onClick: () => state.decideAgent('once'),
+              children: t('agentAllowOnce'),
+            }),
+            h('button', {
+              type: 'button',
+              className: 'pet-chat-tool',
+              onClick: () => state.decideAgent('task'),
+              children: t('agentAllowTask'),
+            }),
+            h('button', {
+              type: 'button',
+              className: 'pet-chat-tool pet-chat-danger',
+              onClick: () => state.decideAgent('reject'),
+              children: t('agentReject'),
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+  if (a.phase === 'running') {
+    return h('div', {
+      className: 'pet-chat-agent is-running',
+      children: [
+        h('span', {
+          className: 'pet-chat-agent-text',
+          children: a.progress === null ? t('agentRunningIdle') : t('agentRunning', { label: a.progress.label }),
+        }),
+        h('button', {
+          type: 'button',
+          className: 'pet-chat-tool pet-chat-danger',
+          onClick: () => state.cancelAgent(),
+          children: t('agentStop'),
+        }),
+      ],
+    });
+  }
+  if (a.last !== null) {
+    return h('div', { className: 'pet-chat-agent is-last', children: h('span', { children: lastText() }) });
+  }
+  if (!a.available && state.delegateMode) {
+    const key = a.unavailableReason === 'host-api-unavailable' ? 'agentUnavailableHost' : 'agentUnavailableCua';
+    return h('div', { className: 'pet-chat-agent is-unavailable', children: h('span', { children: t(key) }) });
+  }
+  return null;
+}
+
 /** 待发送图片的预览条。 */
 function previewNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
   if (state.attachment === undefined) return null;
@@ -258,7 +331,7 @@ export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'],
         ref: state.draftRef,
         value: state.draft,
         rows: 2,
-        placeholder: t('composerPlaceholder'),
+        placeholder: state.delegateMode ? t('agentPlaceholder') : t('composerPlaceholder'),
         onChange: (event: { target: { value: string } }) => state.setDraft(event.target.value),
         onPaste: (event: { clipboardData: DataTransfer | null; preventDefault: () => void }) => {
           const file = event.clipboardData?.files?.[0];
@@ -273,6 +346,13 @@ export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'],
       h('div', {
         className: 'pet-chat-composer-bar',
         children: [
+          h('button', {
+            type: 'button',
+            className: 'pet-chat-tool pet-chat-delegate' + (state.delegateMode ? ' is-on' : ''),
+            'aria-pressed': String(state.delegateMode),
+            onClick: () => state.toggleDelegateMode(),
+            children: t('agentDelegate'),
+          }),
           h('label', {
             className: 'pet-chat-attach',
             title: t('composerAttachTip'),

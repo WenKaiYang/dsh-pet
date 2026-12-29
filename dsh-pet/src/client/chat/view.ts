@@ -7,7 +7,7 @@
 import { HISTORY_ROUNDS, memoryBoundaryIndex, MEMORY_LINE_ATTR } from './api.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
 import type { ChatPanelState } from './types.ts';
-import { composerNode, confirmNode, orphansNode, personaNode, toolsNode } from './view-node.ts';
+import { agentNode, composerNode, confirmNode, orphansNode, personaNode, toolsNode } from './view-node.ts';
 import { roundNode } from './view-message.ts';
 
 /** 宠物标签条：点击切换对话。 */
@@ -117,9 +117,14 @@ export function buildPanel(rt: ChatPanelRuntime, state: ChatPanelState): unknown
   const { h } = rt;
   return h('div', {
     className: 'pet-chat',
-    // Esc 收起卷帘：焦点在按钮上还是在输入框里都收得到（事件冒泡到根节点）
+    // Esc：代操作确认 / 执行中优先急停，否则收起人设卷帘
     onKeyDown: (event: { key: string }) => {
-      if (state.personaOpen && event.key === 'Escape') state.closePersona();
+      if (event.key !== 'Escape') return;
+      if (state.agent.phase === 'confirming' || state.agent.phase === 'running') {
+        state.cancelAgent();
+        return;
+      }
+      if (state.personaOpen) state.closePersona();
     },
     children: [
       tabsNode(h, state),
@@ -127,6 +132,7 @@ export function buildPanel(rt: ChatPanelRuntime, state: ChatPanelState): unknown
       toolsNode(h, rt.t, state),
       personaNode(h, state),
       listNode(rt, state),
+      agentNode(rt, state),
       confirmNode(rt, state),
       previewNode(rt, state),
       state.error === '' ? null : h('div', { className: 'pet-chat-error', role: 'alert', children: state.error }),

@@ -330,4 +330,8 @@ export const en: Record<Key, string> = {
   observeRuleBack: 'Welcome back',
   observeRuleBackHint: 'Greet once when back after 10 minutes away.',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  agentAuditFile: 'Delegation audit log',
+  observeVision: 'Vision (Look at my screen)',
+  observeVisionHint:
+    'When enabled, right-click "Look at my screen" sends a screenshot to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
 };

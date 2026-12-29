@@ -23,6 +23,8 @@ export interface ConfigMeta {
   notes?: string;
   /** 统一日志文件；桌面版没控制台，排障只看它。 */
   logs?: string;
+  /** 代操作审计日志（JSONL，字段白名单：时间 / 动作类型 / 应用名 / 结果）。 */
+  agentAudit?: string;
   /** 插件落盘的全部位置（路径与是否已存在）。 */
   storage?: Array<{ key: string; path: string; exists?: boolean }>;
   /** 当前 profile 名（拼卸载命令用）。 */

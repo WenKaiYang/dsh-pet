@@ -148,6 +148,7 @@ describe('插件宿主半边在独立模式下跑起来了', () => {
       pets: Record<string, unknown>;
     };
     assert.deepEqual(Object.keys(body.sections).sort(), [
+      'agent',
       'balance',
       'capabilities',
       'config',

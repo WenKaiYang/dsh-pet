@@ -52,6 +52,23 @@ export const zh = {
   stampYesterday: '昨天',
   stampMonthDay: '{month}月{day}日',
   stampFullDate: '{year}年{month}月{day}日',
+  agentDelegate: '让它帮我…',
+  agentPlaceholder: '想让它帮我做什么？（回车委托，先确认再执行）',
+  agentConfirm: '让它帮你操作电脑：{task}',
+  agentConfirmCountdown: '{seconds} 秒后自动拒绝',
+  agentAllowOnce: '允许这一次',
+  agentAllowTask: '允许本任务',
+  agentReject: '拒绝',
+  agentRunning: '正在操作：{label}',
+  agentRunningIdle: '正在操作电脑…',
+  agentStop: '停止（Esc）',
+  agentUnavailableCua: '当前环境不支持代操作（未启用 DSH 内置 CUA）',
+  agentUnavailableHost: '当前环境不支持代操作（找不到宿主会话接口）',
+  agentLastDone: '上次委托：已完成',
+  agentLastCancelled: '上次委托：已取消',
+  agentLastRejected: '上次委托：已拒绝',
+  agentLastSensitive: '上次委托：涉及敏感应用，已拒绝',
+  agentLastError: '上次委托：执行失败',
 };
 
 export type Key = keyof typeof zh;

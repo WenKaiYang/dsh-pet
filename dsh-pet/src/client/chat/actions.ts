@@ -6,6 +6,8 @@
  * @module dsh-pet/src/client/chat/actions
  */
 import { encodeImageFile } from '../../shared/chat/encode.ts';
+import { requestAgentTask } from '../../shared/agent.ts';
+import { ROUTE_PATH } from '../../shared/constants.ts';
 import {
   clearHistory,
   clearOrphans as clearOrphansApi,
@@ -72,7 +74,26 @@ export function createSendActions(ports: ActionPorts): {
     send: (): void => {
       const data = ports.read();
       const text = data.draft.trim();
-      if (text === '' || data.busy || data.petId === '') return;
+      if (text === '' || data.busy) return;
+      if (data.delegateMode) {
+        ports.patch({ busy: true, error: '' });
+        void (async () => {
+          try {
+            const result = await requestAgentTask(ROUTE_PATH, text);
+            if (!result.ok) {
+              ports.fail(result.message);
+              return;
+            }
+            ports.patch({ draft: '', attachment: undefined });
+          } catch (error) {
+            ports.fail(error);
+          } finally {
+            ports.patch({ busy: false });
+          }
+        })();
+        return;
+      }
+      if (data.petId === '') return;
       ports.patch({ busy: true, error: '' });
       void (async () => {
         try {

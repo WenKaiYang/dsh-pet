@@ -9,10 +9,14 @@ export const MENU_ORDER = [
   'show-environment',
   // 「观察桌面」：开关顶层 observe.enabled（POST /observe/toggle），排在查询天气之后。
   'observe',
+  // 「看看我在干嘛」：开启视觉理解后截一帧当前屏幕交给视觉模型判断（signals.screen=false 时不截屏）。
+  'observe-look',
   'todo',
   'note',
   'whisper',
   'chat',
+  // 「让它帮我…」：打开对话窗并切到代操作委托模式（任务先确认再交给 DSH 内置 CUA 执行）。
+  'agent',
   'meme',
   'sleep',
   'anim',
@@ -34,10 +38,12 @@ export const MENU_LABELS: Readonly<Record<MenuItemId, string>> = {
   'balance-list': '查询列表',
   'show-environment': '查询天气',
   observe: '观察桌面',
+  'observe-look': '看看我在干嘛',
   todo: '待办事项',
   note: '笔记',
   whisper: '碎碎念',
   chat: '对话',
+  agent: '让它帮我…',
   meme: '配图',
   sleep: '睡觉 / 起来',
   anim: '动作',

@@ -5,6 +5,7 @@
  * @module dsh-pet/src/client/chat/types
  */
 import type { EncodedImage } from '../../shared/chat/encode.ts';
+import type { AgentDecision, AgentSnapshot } from '../../shared/agent.ts';
 import type { Pet } from '../../shared/types.ts';
 import type { ChatMessageView, ChatRound, OrphanHistory } from './api.ts';
 
@@ -41,6 +42,10 @@ export interface PanelData {
   readonly speaking: { readonly ts: number; readonly phase: 'loading' | 'playing' | 'failed' } | null;
   /** 头像地址的破缓存版本号：打开面板与刷新时换一个，浏览器才会重新取图（换过头像后尤其需要）。 */
   readonly avatarVersion: number;
+  /** 代操作委托快照（来自 /state 的 sections.agent）。 */
+  readonly agent: AgentSnapshot;
+  /** 输入框当前是否处于「让它帮我做」委托模式。 */
+  readonly delegateMode: boolean;
 }
 
 /** 需要二次确认的破坏性操作：用面板内的确认条，不用浏览器原生 `confirm`。 */
@@ -121,4 +126,10 @@ export interface ChatPanelState extends PanelData {
   readonly pickFile: (file: File) => void;
   readonly clearAttachment: () => void;
   readonly send: () => void;
+  /** 切换输入框：普通对话 / 让它帮我做（委托给 DSH 内置 CUA）。 */
+  readonly toggleDelegateMode: () => void;
+  /** 确认卡片选择：允许这一次 / 允许本任务 / 拒绝。 */
+  readonly decideAgent: (decision: AgentDecision) => void;
+  /** 取消待确认或执行中的委托（急停，Esc 同效）。 */
+  readonly cancelAgent: () => void;
 }

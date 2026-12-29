@@ -468,28 +468,183 @@ paths:
     post:
       tags: [Action]
       operationId: analyzeObserveScreen
-      summary: 请求一次桌面观察的视觉理解（M1 占位）
+      summary: 视觉理解：分析一张当前屏幕截图（「看看我在干嘛」）
       description: |
-        桌面观察的视觉理解（M4）尚未启用：当前固定返回业务失败 `unsupported`（200 + 失败实体），
-        不截屏、不调用模型、不写状态。观察状态统一从 `GET /state` 的 `sections.observe` 读取，
-        开关走现有 `PUT /config` 的 `observe` 字段。
+        仅在 `observe.signals.screen = true` 时可用；关闭（默认）时直接返回 `unsupported`，
+        不解析附件、不保存、不调用模型。开启后：请求体带 `{ attachment: { mediaType, data } }`
+        （截图由调用端经现有截屏链路取得），宿主复用现有附件服务保存后调用当前对话视觉模型，
+        返回结构化结果 `{ scene, activity, suggest, message }`。
+        模型失败 / 超时 / 不支持图片 / 输出非法时回落纯规则场景（`source: "rules"` 并带 `reason`），
+        不修改任何观察场景或冷却状态。带 `?pet=` 时结果会写进该宠物的气泡；频率受
+        `observe.vision.maxPerHour` 约束，`?periodic=1` 另受 `intervalMinutes` 最小间隔约束。
+      parameters:
+        - name: pet
+          in: query
+          required: false
+          description: 目标宠物 id；给了则校验存在性、显示端与占用锁，并把结果写进气泡。
+          schema:
+            type: string
+        - name: surface
+          in: query
+          required: false
+          description: 请求端（web / desktop）；与其它动作端点的 surface 同义。
+          schema:
+            type: string
+        - name: periodic
+          in: query
+          required: false
+          description: "`1` = 周期分析（额外受 intervalMinutes 最小间隔限制）；缺省 = 手动按需一次。"
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attachment]
+              properties:
+                attachment:
+                  type: object
+                  required: [mediaType, data]
+                  properties:
+                    mediaType:
+                      type: string
+                      enum: [image/png, image/jpeg, image/webp, image/gif]
+                    data:
+                      type: string
+                      description: "规范 base64（不带 data: 前缀）"
       responses:
         "200":
-          description: 业务结论（当前固定为 `unsupported` 失败实体）
+          description: 结构化视觉结果或规则回落结果；关闭 / 超限 / 附件不合法时为业务失败实体
           content:
             application/json:
               schema:
                 type: object
-                required: [ok, reason, message]
                 properties:
                   ok:
                     type: boolean
-                    const: false
+                  source:
+                    type: string
+                    enum: [vision, rules]
+                  result:
+                    type: object
+                    properties:
+                      scene:
+                        type: string
+                      activity:
+                        type: string
+                      suggest:
+                        type: boolean
+                      message:
+                        type: string
                   reason:
                     type: string
-                    const: unsupported
+                  model:
+                    type: string
                   message:
                     type: string
+
+  /dsh-pet-7340/agent/request:
+    post:
+      tags: [Action]
+      operationId: requestAgentDelegation
+      summary: 创建一次代操作委托请求（等待确认或可信会话直接执行）
+      description: |
+        用户从对话窗 / 右键「让它帮我…」提交任务文本；宿主先进入待确认状态（`sections.agent.phase = confirming`），
+        确认卡片超时（默认 30s）自动拒绝，**拒绝 / 超时都不会向 DSH 发任何消息**。
+        敏感应用（密码管理器 / 银行 / 支付）或涉及敏感应用的任务文本直接拒绝（`unsupported`）。
+        当前环境无 DSH 内置 CUA 或找不到宿主会话接口时返回 `unsupported`，不发起任何调用。
+        支持 `allow-task` 后同一会话后续委托免确认直接进入 running；状态统一读 `GET /state` 的 `sections.agent`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: 任务原文（trim 后 1–2000 码点）
+                sessionId:
+                  type: string
+                  description: 可选目标会话；缺省由宿主取最近活动的普通会话
+      responses:
+        "200":
+          description: 已进入待确认（confirming）或直接执行（running），或业务失败实体
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  requestId:
+                    type: string
+                  phase:
+                    type: string
+                    enum: [confirming, running]
+                  reason:
+                    type: string
+                  message:
+                    type: string
+
+  /dsh-pet-7340/agent/decide:
+    post:
+      tags: [Action]
+      operationId: decideAgentDelegation
+      summary: 提交代操作确认卡片选择（允许这一次 / 允许本任务 / 拒绝）
+      description: |
+        `decision`: `once` = 只允许这次委托；`task` = 允许本任务（同一会话后续委托免确认）；
+        `reject` = 拒绝（零操作发出）。`requestId` 必须匹配当前待确认请求，否则 `bad-request`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, decision]
+              properties:
+                requestId:
+                  type: string
+                decision:
+                  type: string
+                  enum: [once, task, reject]
+      responses:
+        "200":
+          description: 已处理或业务失败实体
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  reason:
+                    type: string
+                  message:
+                    type: string
+
+  /dsh-pet-7340/agent/cancel:
+    post:
+      tags: [Action]
+      operationId: cancelAgentDelegation
+      summary: 取消待确认或执行中的代操作委托（急停）
+      description: |
+        确认中取消 → 回到 idle（rejected/cancelled），不投递任何消息；
+        执行中取消 → 调用宿主会话取消接口并立即回到 idle + `last.result = cancelled`。
+        幂等：空闲时调用直接返回 `ok: true`。
+      responses:
+        "200":
+          description: 已取消或当前本就空闲
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
 
   /dsh-pet-7340/environment:
     post:
@@ -4210,6 +4365,53 @@ components:
                       type: boolean
                     cua:
                       type: boolean
+            agent:
+              type: object
+              description: |
+                代操作委托状态（`POST /agent/*` 驱动）。`phase`: idle / confirming / running；
+                `available` 表示当前环境具备 CUA + 宿主会话接口；`task` 仅在确认 / 执行期间保留；
+                `progress` 只含动作类型、应用名与脱敏短语（不含输入文本）；`last` 是最近一次终态结果。
+              required: [counter, data]
+              properties:
+                counter:
+                  $ref: "#/components/schemas/Counter"
+                data:
+                  type: object
+                  properties:
+                    available:
+                      type: boolean
+                    unavailableReason:
+                      type: string
+                    phase:
+                      type: string
+                      enum: [idle, confirming, running]
+                    requestId:
+                      type: [string, "null"]
+                    task:
+                      type: string
+                    deadlineAt:
+                      type: [integer, "null"]
+                    progress:
+                      type: [object, "null"]
+                      properties:
+                        action:
+                          type: string
+                        app:
+                          type: string
+                        label:
+                          type: string
+                        at:
+                          type: integer
+                    last:
+                      type: [object, "null"]
+                      properties:
+                        result:
+                          type: string
+                          enum: [done, cancelled, rejected, error]
+                        reason:
+                          type: string
+                        at:
+                          type: integer
         pets:
           type: object
           description: 每只宠物各自一份；键是宠物 id（**可含点号，勿切分**）
@@ -5351,7 +5553,18 @@ components:
 
     Note:
       type: object
-      required: [id, title, body, category, isPinned, isArchived, todoId, createdAt, updatedAt]
+      required:
+        [
+          id,
+          title,
+          body,
+          category,
+          isPinned,
+          isArchived,
+          todoId,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: string

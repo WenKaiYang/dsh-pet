@@ -76,6 +76,35 @@ describe('observe/service —— 信号 → 状态与宠物动作', () => {
     }
   });
 
+  test('Agent 操作期间场景切换不写动画（不覆盖 CUA 叙事），解除后恢复', () => {
+    const env = makeEnv();
+    try {
+      let agentActive = true;
+      const svc = createObserveService({
+        configPaths: env.paths,
+        state: env.state,
+        lock,
+        sleep,
+        log: logger,
+        isAgentActive: () => agentActive,
+      });
+      writeObserve(env.paths, { ...OBSERVE_DEFAULTS, enabled: true });
+      svc.onSignal({ app: 'Code.exe', idleSeconds: 1, locked: false });
+      assert.equal(sectionData(env.state, 'observe')?.scene, 'focus');
+      const animName = (): string | undefined =>
+        (env.state.read().pets.main?.anim?.data as { name?: string } | undefined)?.name;
+      assert.equal(animName(), undefined, 'Agent 操作期间观察层不应写动画');
+
+      agentActive = false;
+      svc.onSignal({ app: 'notepad.exe', idleSeconds: 1, locked: false });
+      assert.equal(animName(), undefined);
+      svc.onSignal({ app: 'Code.exe', idleSeconds: 1, locked: false });
+      assert.equal(animName(), '写代码', '解除让路后专注场景切换应恢复动画');
+    } finally {
+      env.cleanup();
+    }
+  });
+
   test('关闭后 refresh 把状态改回 enabled:false；能力位按次写入去重', () => {
     const env = makeEnv();
     try {

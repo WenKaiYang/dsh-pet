@@ -8,6 +8,8 @@
 import { speakText } from '../../shared/voice.ts';
 import { createCompositionWatch, decideEnter } from '../../shared/chat/enter.ts';
 import type { CompositionWatch } from '../../shared/chat/enter.ts';
+import { cancelAgentTask, decideAgentTask, emptyAgentSnapshot } from '../../shared/agent.ts';
+import { ROUTE_PATH } from '../../shared/constants.ts';
 import {
   fetchHistory,
   groupRounds,
@@ -45,6 +47,8 @@ const INITIAL: PanelData = {
   personaOpen: false,
   speaking: null,
   avatarVersion: 0,
+  agent: emptyAgentSnapshot(),
+  delegateMode: false,
 };
 
 /**
@@ -175,6 +179,19 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
         if (data.petId !== '') void requestPlayAction(data.petId, name);
       },
       clearAttachment: () => patch({ attachment: undefined }),
+      toggleDelegateMode: () => patch({ delegateMode: !data.delegateMode }),
+      decideAgent: (decision) => {
+        const a = data.agent;
+        if (a.phase !== 'confirming' || a.requestId === null) return;
+        void decideAgentTask(ROUTE_PATH, a.requestId, decision).then((result) => {
+          if (!result.ok) fail(result.message);
+        });
+      },
+      cancelAgent: () => {
+        void cancelAgentTask(ROUTE_PATH).then((result) => {
+          if (!result.ok) fail(result.message);
+        });
+      },
       showImage: (previewUrl: string) => patch({ previewUrl }),
       closeImage: () => patch({ previewUrl: undefined }),
     };

@@ -80,6 +80,16 @@ README 的「插件功能」只列能力清单，这里把这六项展开说。
 6. **动画**：`animations.events.observe` 按档位配置（focus / break / lateNight / meeting / distraction / away / back），缺项回落内置名单。
 7. **状态**：`GET /state` 新增 `sections.observe`（`enabled` / `active` / `scene` / `since` / `signals`）与 `sections.capabilities`（`desktopHelper` / `observeSignals` / `cua`）。
 
+## 🤖 CUA 叙事（Computer Use）
+
+1. **不自己操作电脑**：执行、授权与安全全部复用 DSH 内置 Computer Use（`dsh-cua`），桌宠不注入键鼠、不申请额外权限。
+2. **做什么**：订阅宿主事件 `cua/operation-submit` / `cua/operation-prepare` 与 `agent/paused` / `agent/resumed`，把每次观察、点击、输入、切窗口翻译成宠物动画 + 气泡 + 语音；操作空闲收尾后播「搞定啦～」。
+3. **隐私**：`typeText` / `paste` 只取文本长度，不读取、不记录、不播报原文；密码管理器 / 银行 / 支付等敏感应用不展示应用名。
+4. **不拖慢操作**：`prepare` 回调只做同步纯计算，副作用延后到下一个宏任务，不占用 helper 的 2 秒等待预算。
+5. **让路**：Agent 操作期间观察提醒静默；语音播报受 `voiceEnabled` 总开关控制。
+6. **动画**：`animations.events.cua` 按档位配置（think / act / type / window / wait / done / error），缺项回落内置名单。
+7. **兼容**：旧版 DSH 没有这些事件时逐项跳过；`capabilities.cua` 反映内置 CUA 是否启用。
+
 ## 下一步
 
 - 改配置（大小 / 位置 / 多开 / 物理 / 模型 / 人设 / 宠物种类）：见 [CONFIG.md](CONFIG.md)

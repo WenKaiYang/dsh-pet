@@ -164,7 +164,8 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
 {
   "counter": 1755000000007,   // 整份 S 的版本号 = 最后一次写入的编号（顶层，不是叶子）
   "sections": {               // 全局段：所有端共享一份
-    "balance": {…}, "workStatus": {…}, "notify": {…}, "config": {…}, "menu": {…}, "focusSession": {…}, "env": {…}
+    "balance": {…}, "workStatus": {…}, "notify": {…}, "config": {…}, "menu": {…}, "focusSession": {…}, "env": {…},
+    "observe": {…}, "capabilities": {…}
   },
   "pets": {                   // 每只宠物各自一份；键是宠物 id（可含点号，勿切分）
     "main": { "say": {…}, "anim": {…}, "position": {…}, "throw": {…}, "lock": {…}, "sleep": {…} }
@@ -173,6 +174,9 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
 ```
 
 每个 `{…}` 是一个叶子 `{ counter, data }`：**`counter` 变了就表示它更新了**（唯一判据）。
+
+- `sections.observe`：桌面观察状态（`enabled` / `active` / `scene` / `since` / `signals`），只含场景与开关，**不含窗口标题或进程名**；开关走 `POST /observe/toggle` 或 `PUT /config` 的 `observe` 字段。
+- `sections.capabilities`：宿主能力位（`desktopHelper` / `observeSignals` / `cua`），启动时写一次、状态变化时更新。
 
 **长轮询**：`?since=<上次的顶层 counter>&timeout=<ms>`（成对必填，上限 10s）。有字段改变就
 **立刻返回**，否则一直挂到 `timeout` 到点；返回体与不带参数时一样。

@@ -70,6 +70,16 @@ README 的「插件功能」只列能力清单，这里把这六项展开说。
 3. **说梦话**：睡着期间按周期冒一句梦话，语气由人设 + 睡觉情景提示词决定，只弹气泡、不换动画、也不念出来。
 4. **姿势与台词**：睡姿可以在 `animations.sleep` 里配多套（蹲着睡、趴着睡…），每套三段各可放多个候选随机挑；入睡、醒来、被打扰三类台词都在配置里按种类写。
 
+## 👀 桌面观察（Observe）
+
+1. **入口与开关**：右键「观察桌面」翻转总开关，或在设置页「桌面观察」卡片里改总开关 / 朗读 / 静音时段 / 排除名单 / 规则开关；默认关闭，关闭时不采集、不提醒。
+2. **采集什么**：仅桌面端形态由 helper 采集前台进程名、空闲秒数与锁屏状态；只用于当场规则判定，不写入 `/state`、不落日志、不截屏（`signals.screen` 预留视觉理解，当前未启用）。
+3. **场景**：`idle` / `focus` / `meeting` / `distraction` / `away`；优先级 `away > meeting > distraction > focus > idle`，专注应用走内置名单（IDE / 终端等，包含匹配）。
+4. **规则**：久坐提醒（连续专注默认 50 分钟一次，冷却 50 分钟）、深夜提醒（默认 23:30 之后一次，冷却 4 小时）、摸鱼提醒（默认关闭）、会议静默、离开 10 分钟后回来问候一次。
+5. **静音与让路**：静音时段内只弹气泡不朗读；睡觉、被占用锁、Agent 正在操作电脑期间不出声也不弹观察气泡，解除后补发（不丢冷却计时）。优先级 `待办提醒 > 观察提醒 > 碎碎念`。
+6. **动画**：`animations.events.observe` 按档位配置（focus / break / lateNight / meeting / distraction / away / back），缺项回落内置名单。
+7. **状态**：`GET /state` 新增 `sections.observe`（`enabled` / `active` / `scene` / `since` / `signals`）与 `sections.capabilities`（`desktopHelper` / `observeSignals` / `cua`）。
+
 ## 下一步
 
 - 改配置（大小 / 位置 / 多开 / 物理 / 模型 / 人设 / 宠物种类）：见 [CONFIG.md](CONFIG.md)

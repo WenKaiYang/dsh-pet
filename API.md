@@ -56,6 +56,8 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
 | `GET /dsh-pet-7340/balance/providers` | 余额服务商目录（配置项 `main.balanceProvider` 的取值来源） |
 | `POST /dsh-pet-7340/balance` | 立即刷新一次余额并弹气泡（可带 `?provider=` 临时改用某一家服务商） |
 | `POST /dsh-pet-7340/environment` | **查环境**：城市 + 天气 |
+| `POST /dsh-pet-7340/observe/toggle` | 翻转桌面观察总开关（写回用户配置并重启桌面 helper） |
+| `POST /dsh-pet-7340/observe/analyze` | 桌面观察的视觉理解（M1 占位，固定回 `unsupported`） |
 | `POST /dsh-pet-7340/page-visible` | 渲染端上报页面是否可见（**内部通道**） |
 
 ## 四、让它做动作

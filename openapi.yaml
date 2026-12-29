@@ -440,6 +440,57 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /dsh-pet-7340/observe/toggle:
+    post:
+      tags: [Action]
+      operationId: toggleObserve
+      summary: 翻转桌面观察总开关（右键「观察桌面」）
+      description: |
+        翻转用户主配置里的 `observe.enabled`（白名单重建 + 磁盘原值透传，与 `/pet-display` 同一套写入），
+        随后异步重启桌面 Helper 让采集开关生效。返回新的 `enabled` 与完整 observe 配置；
+        观察状态统一从 `GET /state` 的 `sections.observe` 读取。
+      responses:
+        "200":
+          description: 新的观察开关与配置；配置非法或写盘失败时回业务失败实体
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  enabled:
+                    type: boolean
+                  observe:
+                    type: object
+
+  /dsh-pet-7340/observe/analyze:
+    post:
+      tags: [Action]
+      operationId: analyzeObserveScreen
+      summary: 请求一次桌面观察的视觉理解（M1 占位）
+      description: |
+        桌面观察的视觉理解（M4）尚未启用：当前固定返回业务失败 `unsupported`（200 + 失败实体），
+        不截屏、不调用模型、不写状态。观察状态统一从 `GET /state` 的 `sections.observe` 读取，
+        开关走现有 `PUT /config` 的 `observe` 字段。
+      responses:
+        "200":
+          description: 业务结论（当前固定为 `unsupported` 失败实体）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, reason, message]
+                properties:
+                  ok:
+                    type: boolean
+                    const: false
+                  reason:
+                    type: string
+                    const: unsupported
+                  message:
+                    type: string
+
   /dsh-pet-7340/environment:
     post:
       tags: [Action]
@@ -4111,6 +4162,54 @@ components:
               $ref: "#/components/schemas/ConfigLeaf"
             focusSession:
               $ref: "#/components/schemas/FocusSessionLeaf"
+            observe:
+              type: object
+              description: |
+                桌面观察状态（顶层 `observe` 配置驱动）。只含场景与信号开关，**不含窗口标题或进程名**。
+                `enabled` 来自配置；`active` 表示已启用且最近有 helper 信号上报；
+                `scene` 为 idle / focus / meeting / distraction / away；`since` 是当前场景开始时刻（ms）。
+              required: [counter, data]
+              properties:
+                counter:
+                  $ref: "#/components/schemas/Counter"
+                data:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    active:
+                      type: boolean
+                    scene:
+                      type: string
+                      enum: [idle, focus, meeting, distraction, away]
+                    since:
+                      type: integer
+                      format: int64
+                    signals:
+                      type: object
+                      properties:
+                        window:
+                          type: boolean
+                        idle:
+                          type: boolean
+                        screen:
+                          type: boolean
+            capabilities:
+              type: object
+              description: 宿主能力位：桌面 helper / 观察信号 / DSH 内置 Computer Use 是否可用（启动时写一次，状态变化时更新）。
+              required: [counter, data]
+              properties:
+                counter:
+                  $ref: "#/components/schemas/Counter"
+                data:
+                  type: object
+                  properties:
+                    desktopHelper:
+                      type: boolean
+                    observeSignals:
+                      type: boolean
+                    cua:
+                      type: boolean
         pets:
           type: object
           description: 每只宠物各自一份；键是宠物 id（**可含点号，勿切分**）

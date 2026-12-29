@@ -8,6 +8,7 @@
 import { FONT_SIZE_MAX, FONT_SIZE_MIN } from '../../shared/fonts.ts';
 import { VOICE_ID_PATTERN } from '../voice/types.ts';
 import { FONT_FAMILY_SET } from './constants.ts';
+import { parseObserveConfig } from '../observe/config.ts';
 
 /** 内置玩法动画的槽位数：`animations.baifan` 必须恰好这么多个（顺序是玩法契约，见 shared/types 的 Animations）。 */
 const ACTIVITY_SLOTS = 5;
@@ -279,6 +280,9 @@ export function topFieldValid(key: string, value: unknown): boolean {
     case 'alwaysOnTop':
       // 桌面宠物窗口置顶（main 条目顶层；只认 main，pet pack 不单独覆盖）
       return typeof value === 'boolean';
+    case 'observe':
+      // 桌面观察配置段（顶层全局）：与读取侧同一份严格解析，非法整段拒绝保存
+      return parseObserveConfig(value) !== null;
     case 'animations':
       return animationsValid(value);
     case 'menu':

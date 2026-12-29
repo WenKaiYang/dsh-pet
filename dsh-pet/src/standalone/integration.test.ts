@@ -149,11 +149,13 @@ describe('插件宿主半边在独立模式下跑起来了', () => {
     };
     assert.deepEqual(Object.keys(body.sections).sort(), [
       'balance',
+      'capabilities',
       'config',
       'env',
       'focusSession',
       'menu',
       'notify',
+      'observe',
       'workStatus',
     ]);
     assert.equal(body.sections.balance?.counter, 0);

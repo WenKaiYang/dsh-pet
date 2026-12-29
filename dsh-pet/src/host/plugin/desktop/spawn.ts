@@ -25,7 +25,7 @@ import {
 /** DesktopSpawn的输入。 */
 export type DesktopSpawnInput = Pick<
   DesktopHelperDeps,
-  'ctx' | 'getHandlePetRoute' | 'log' | 'reportDownload' | 'thumbUserRoot'
+  'ctx' | 'getHandlePetRoute' | 'log' | 'reportDownload' | 'thumbUserRoot' | 'onObserveSignal' | 'getObserveLaunch'
 > &
   Pick<DesktopPets, 'getHasDesktopPet' | 'desktopPetList' | 'getTrayOn' | 'getAlwaysOnTop'>;
 
@@ -60,6 +60,8 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
     desktopPetList,
     getTrayOn,
     getAlwaysOnTop,
+    onObserveSignal,
+    getObserveLaunch,
   } = deps;
 
   let desktopModeEverActive = false;
@@ -125,6 +127,7 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
     // 桌面渲染端也从同一份 handlePetRoute 拿成品配置（每只宠物一个局部小窗口；经管道，不走 HTTP——
     // DSH Desktop 2.0.3+ 会拦插件自拉进程的裸 HTTP 请求，浏览器访问闸门只放行带令牌的请求）
     const configUrl = `${origin}${ROUTE_SEGMENT}/config`;
+    const observeLaunch = getObserveLaunch?.() ?? { enabled: false, pollMs: 1500 };
     helper = new HelperProcess(
       {
         electronPath,
@@ -144,6 +147,9 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
           DSH_PET_PETS: JSON.stringify(desktopPetList()),
           // 全局窗口置顶开关；独立应用在进程内重建时也要同步更新同一变量
           DSH_PET_ALWAYS_ON_TOP: getAlwaysOnTop() ? '1' : '0',
+          // 桌面观察采集（默认关）：开关与间隔随每次拉起注入，改配置走 requestRestart 生效
+          DSH_PET_OBSERVE: observeLaunch.enabled ? '1' : '0',
+          DSH_PET_OBSERVE_POLL_MS: String(observeLaunch.pollMs),
         },
         // bridge 协议处理器 = HTTP 路由同一份 handlePetRoute（业务逻辑唯一，两端天然一致）；
         // 形状转换在 ./bridge-response，本模块只管把请求转进去。
@@ -151,6 +157,7 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
           const result = await getHandlePetRoute()(req.url ?? '/', req.method ?? 'GET', req.body);
           return toBridgeResponse(req.id, result);
         },
+        onObserveSignal,
       },
       log,
     );

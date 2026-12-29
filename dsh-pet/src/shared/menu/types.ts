@@ -21,6 +21,7 @@ export interface MenuLeaf {
     | 'show-balance'
     | 'show-balance-provider'
     | 'show-environment'
+    | 'toggle-observe'
     | 'whisper'
     | 'chat'
     | 'todo'

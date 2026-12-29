@@ -51,6 +51,8 @@ Object.assign(PetSprite.prototype, {
       ...(balanceList ? [balanceList] : []),
       // 「查询天气」与余额同一类：宿主强制刷新并写 sections.env，气泡由 /state 驱动。
       { label: S.MENU_LABELS['show-environment'], action: 'show-environment' },
+      // 「观察桌面」：翻转顶层 observe.enabled（POST /observe/toggle），由宿主写回配置。
+      { label: S.MENU_LABELS.observe, action: 'toggle-observe' },
       // 「待办事项」是待办面板的唯一入口（单击宠物不再弹面板），排在余额之后。
       { label: S.MENU_LABELS.todo, action: 'todo', hint: S.TODO_HOTKEY_HINT },
       // 「笔记」紧跟待办：两者是同一件事的两面（什么时候做什么 / 这件事怎么做的）。
@@ -159,6 +161,11 @@ Object.assign(PetSprite.prototype, {
     if (leaf.action === 'sleep' || leaf.action === 'wake') {
       // 只发请求，画面等 sleep 叶子回来才动：三段名与时机都由宿主/渲染端状态机决定（见 setSleep）
       this.postSleepAction(leaf.action);
+      return;
+    }
+    if (leaf.action === 'toggle-observe') {
+      // 桌面观察总开关：宿主翻转 observe.enabled 并写回配置；状态经 /state 的 observe 段回来。
+      S.postAction(BASE + '/observe/toggle', {}).catch(() => {});
       return;
     }
     if (leaf.action === 'whisper') {

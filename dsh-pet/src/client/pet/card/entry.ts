@@ -436,6 +436,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
           { label: MENU_LABELS['show-balance'], action: 'show-balance' },
           ...(balanceList ? [balanceList] : []),
           { label: MENU_LABELS['show-environment'], action: 'show-environment' },
+          { label: MENU_LABELS.observe, action: 'toggle-observe' },
           { label: MENU_LABELS.todo, action: 'todo', hint: TODO_HOTKEY_HINT },
           { label: MENU_LABELS.note, action: 'note', hint: NOTE_HOTKEY_HINT },
           { label: MENU_LABELS.whisper, action: 'whisper' },

@@ -1,6 +1,6 @@
 # 桌面观察与代操作实施计划
 
-- 状态：调研完成，任务已分组并定义验收标准；M1 尚未开工
+- 状态：G0、G1 已完成（「看看我在干嘛」菜单项与观察中常驻标识延后到 M4，依赖视觉理解）；全量门禁通过
 - 修订依据：2026-12-29 本机 DSH 接口探测 + ChatGPT / DeepSeek 方案调研
 - 开发分支：`feature/pet-desktop-observe`（从 `main` 创建）
 - 关联文档：`FEATURES.md`（工作状态联动）、`API.md`、`CORDIS.md`
@@ -120,7 +120,7 @@ Helper 侧（`runtime/electron-helper/main/` 新增 `observe.js`）：
 | `distraction`（摸鱼，默认关） | `玩游戏气急败坏`、`偷吃零食被抓住` | 偷瞄 | 「又在摸鱼啦？」 | 开（可关） |
 | `away` / `back` | `原地小憩沉眠` / `点击回应-元气挥手` | — | 「欢迎回来～」 | 开 |
 
-语音策略：复用 `voice` 注册表与气泡等语音的逻辑；每条规则独立冷却；场景去抖（停留 ≥ 10 秒才算）；优先级 `待办提醒 > 观察提醒 > 碎碎念`；`quietHours` 与会议命中时强制静音；睡觉状态完全安静（沿用现有 Sleep 规则）。
+语音策略：复用 `voice` 注册表与气泡等语音的逻辑；每条规则独立冷却；场景去抖（停留 ≥ 10 秒才算）；优先级 `待办提醒 > 观察提醒 > 碎碎念`；`quietHours` 内只弹气泡、不朗读（深夜提醒默认落在静音时段内，因此仍有气泡）；会议命中与睡觉 / 锁占用期间完全静默（不弹观察气泡、不出声）。
 
 ## 5. 操作反应层（M2，订阅 DSH CUA 事件）
 
@@ -209,7 +209,7 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 | G1-2 | Reactor：每条规则独立冷却、`quietHours`、`excludeApps`、睡觉静默、锁占用让路；优先级 `待办 > 观察 > 碎碎念`；语音复用现有 `voice` 与气泡等语音逻辑 | `src/host/observe/reactor.ts` |
 | G1-3 | 动画槽位：`animations.events.observe` 按场景分档数组，缺素材时回落现有动画名（`东张西望` / `写代码` / `超大伸懒腰` / `打瞌睡被惊醒` / `女仆屈膝礼仪` / `原地小憩沉眠` / `点击回应-元气挥手`） | `assets/config.jsonc`、`src/host/anim.ts` |
 | G1-4 | 路由：`POST /observe/analyze`（M1 仅占位并结构化返回“未启用视觉理解”）；状态从 `/state` 读；开关不另造持久化，右键与设置页统一走现有 `PUT /config`（`observe` 进白名单） | `src/host/observe/routes.ts`、`src/host/routes/index.ts` |
-| G1-5 | 客户端：右键「观察桌面」开关 / 「看看我在干嘛」；观察期间常驻标识；设置页「桌面观察」卡片（总开关、静音时段、排除名单、各规则开关）；中英文 locale 同步 | `src/client/pet/`、`src/client/settings/`、`src/client/settings/locales/` |
+| G1-5 | 客户端：右键「观察桌面」开关（网页端 + 桌面端，`POST /observe/toggle`）；设置页「桌面观察」卡片（总开关、朗读、静音时段、排除名单、五条规则开关）；8 语言 locale。「看看我在干嘛」与观察中常驻标识延后到 M4（依赖视觉理解） | `src/client/pet/`、`src/client/settings/observe-card.ts`、`src/client/settings/locales/`、`runtime/electron-helper/sprite/menu.js`、`src/host/routes/observe.ts` |
 | G1-6 | 单测：规则、冷却、仲裁、配置校验、路由、菜单与设置 | `src/host/observe/*.test.ts` 等 |
 
 验收标准（按场景逐条可手测 + 自动化覆盖规则层）：
@@ -222,7 +222,7 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 - `distraction` 默认关闭；开启后按冷却触发，可被排除名单覆盖；
 - `away` / `back`：空闲满 `awaySeconds` 后判定离开；回来后发一次问候，且不补发离开期间的提醒；
 - 排除名单（密码管理器等）：命中时既不提醒也不把窗口标题写入状态 / 日志；
-- 安静时段、睡觉状态、桌宠被占用锁期间：观察提醒一律不出声不弹气泡，且不丢冷却计时错误（可延后到窗口结束）；
+- 安静时段内观察提醒只弹气泡不出声；睡觉状态、桌宠被占用锁期间：观察提醒一律不出声不弹气泡（解除后补发，不丢冷却计时）；
 - 默认 `signals.screen = false`，全流程不调用截屏 IPC、不写截图文件；
 - 气泡等待语音的时长行为与现有对话 / 待办一致，不新增第二套音频播放器；
 - 设置页修改即时生效；右键开关与设置页状态单向同源（都来自 `/state`）；

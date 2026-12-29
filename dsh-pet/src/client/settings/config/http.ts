@@ -6,7 +6,7 @@
  */
 import { ROUTE_PATH } from '../../../shared/constants.ts';
 import type { MemoryConfig } from '../../../shared/memory.ts';
-import type { FontConfig, ModelSelection, Pet, PhysicsParams, Weights } from '../../../shared/types.ts';
+import type { FontConfig, ModelSelection, ObserveConfig, Pet, PhysicsParams, Weights } from '../../../shared/types.ts';
 import type { ModelCatalogGroup } from '../picker/index.ts';
 import type { MergedConfig } from './read.ts';
 
@@ -80,6 +80,8 @@ export interface SaveFields {
   font: FontConfig;
   /** 动作频率权重（main 条目）：三项合计 ≤ 100，随机动作是余量。 */
   animationWeights: Weights;
+  /** 桌面观察配置（顶层全局段）：总开关、规则与排除名单，随保存整包写入。 */
+  observe: ObserveConfig;
 }
 
 /** 保存结果：调用方按 `kind` 分支，不再猜 HTTP 细节。 */
@@ -128,6 +130,7 @@ export function buildSaveBody(fields: SaveFields): Record<string, unknown> {
     notePanelScale: fields.notePanelScale,
     font: fields.font,
     animationWeights: fields.animationWeights,
+    observe: fields.observe,
   };
 }
 

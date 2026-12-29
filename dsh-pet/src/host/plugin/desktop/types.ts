@@ -21,4 +21,8 @@ export type DesktopHelperDeps = Pick<HostSetup, 'configPaths' | 'log' | 'thumbUs
      * 而不是处理器本身——否则它与路由装配会构成构造期循环。
      */
     getHandlePetRoute: () => (url: string, method: string, body?: string, signal?: AbortSignal) => Promise<RouteResult>;
+    /** 桌面观察信号回调：helper stdout 的 `dsh-pet-observe:` 行解析后交宿主观察服务。 */
+    onObserveSignal?: (signal: unknown) => void;
+    /** helper 启动时的观察采集配置（开关 + 轮询间隔）；缺省按关闭处理。 */
+    getObserveLaunch?: () => { enabled: boolean; pollMs: number };
   };

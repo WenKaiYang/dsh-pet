@@ -245,6 +245,7 @@ describe('buildSaveBody —— 请求体字段', () => {
       notePanelScale: 1,
       font: {},
       animationWeights: { idle: 10, turn: 5, move: 5 },
+      observe: {},
     } as unknown as SaveFields;
     assert.deepEqual(Object.keys(buildSaveBody(fields)).sort(), [
       'alwaysOnTop',
@@ -266,6 +267,7 @@ describe('buildSaveBody —— 请求体字段', () => {
       'notePanelScale',
       'notificationsEnabled',
       'notifyWhenFocused',
+      'observe',
       'pets',
       'physics',
       'speechProvider',

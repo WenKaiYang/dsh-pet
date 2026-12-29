@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import { DEFAULT_FONT } from '../../../shared/fonts.ts';
 import { DEFAULT_WEIGHTS } from '../../../shared/weights.ts';
+import { cloneObserveDefaults } from '../../../shared/observe.ts';
 import type { PhysicsParams } from '../../../shared/types.ts';
 import { type SaveFields, createWriteFlow } from './index.ts';
 
@@ -65,6 +66,7 @@ function fields(physics: PhysicsParams = BASE_PHYSICS): SaveFields {
     notePanelScale: 1,
     font: DEFAULT_FONT,
     animationWeights: DEFAULT_WEIGHTS,
+    observe: cloneObserveDefaults(),
   };
 }
 

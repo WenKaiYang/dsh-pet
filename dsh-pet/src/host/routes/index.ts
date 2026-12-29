@@ -27,6 +27,7 @@ import { handleSessionRoutes } from './session.ts';
 import { handleStateRoutes } from './state.ts';
 import { handleSleepRoutes } from './sleep.ts';
 import { handleNoteRoutes } from './notes.ts';
+import { handleObserveRoutes } from './observe.ts';
 import { handleTodoRoutes } from './todos.ts';
 import { handleVisibilityRoutes } from './visibility.ts';
 import { handleVoiceRoutes } from './voice.ts';
@@ -53,6 +54,7 @@ const HANDLERS: readonly RouteHandler[] = [
   handleAttachmentRoutes,
   handleTodoRoutes,
   handleNoteRoutes,
+  handleObserveRoutes,
   handleVoiceRoutes,
   handleAvatarRoutes,
   handleCharacterRoutes,

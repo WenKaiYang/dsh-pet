@@ -271,3 +271,34 @@ export interface ClientConfig {
   /** 事件刷新周期（秒）：事件名 → 间隔；balance = 余额数据刷新与动画触发间隔 */
   eventsRefreshSec: Record<string, number>;
 }
+
+/** 桌面观察的单个规则开关与阈值（顶层 observe 段；默认值见 assets/config.jsonc 与 host/observe/config）。 */
+export interface ObserveRuleConfigs {
+  /** 久坐提醒：连续专注满 focusMinutes 分钟触发一次，冷却 cooldownMinutes 分钟。 */
+  breakReminder: { enabled: boolean; focusMinutes: number; cooldownMinutes: number };
+  /** 深夜提醒：本地时间到达 after（HH:MM）后触发，冷却 cooldownMinutes 分钟。 */
+  lateNight: { enabled: boolean; after: string; cooldownMinutes: number };
+  /** 摸鱼提醒：前台应用命中 apps 时触发（默认关闭），冷却 cooldownMinutes 分钟。 */
+  distraction: { enabled: boolean; apps: string[]; cooldownMinutes: number };
+  /** 会议静音：命中 apps 时只切换场景、不出声不弹提醒气泡。 */
+  meetingSilent: { enabled: boolean; apps: string[] };
+  /** 离开后回来：空闲满 awaySeconds 秒判定为离开，回来后问候一次。 */
+  backFromAway: { enabled: boolean; awaySeconds: number };
+}
+
+/** 桌面观察配置（顶层 `observe` 段，全局一份；用户层整段替换，缺字段由规范化补默认）。 */
+export interface ObserveConfig {
+  /** 全局总开关：默认 false，关闭时不采集、不提醒。 */
+  enabled: boolean;
+  /** 前台窗口轮询间隔（毫秒）；小于 500 按 500 处理。 */
+  pollMs: number;
+  /** 采集哪些信号：window = 前台窗口，idle = 空闲时间，screen = 允许截屏理解（M1 不启用）。 */
+  signals: { window: boolean; idle: boolean; screen: boolean };
+  /** 静音时段（[开始, 结束]，HH:MM，可跨午夜）：只弹气泡、不朗读。 */
+  quietHours: [string, string];
+  /** 排除名单（进程名，不区分大小写）：命中时不提醒、不写入状态。 */
+  excludeApps: string[];
+  rules: ObserveRuleConfigs;
+  /** 观察类提醒是否朗读（仍受语音总开关与静音时段约束）。 */
+  speak: boolean;
+}

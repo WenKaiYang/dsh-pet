@@ -10,7 +10,8 @@ import { avatarUrl } from '../shared/avatar.ts';
 import { DEFAULT_FONT } from '../shared/fonts.ts';
 import type { MemoryConfig } from '../shared/memory.ts';
 import { DEFAULT_PHYSICS } from '../shared/physics.ts';
-import type { FontConfig, ModelSelection, PhysicsParams, Weights } from '../shared/types.ts';
+import type { FontConfig, ModelSelection, ObserveConfig, PhysicsParams, Weights } from '../shared/types.ts';
+import { cloneObserveDefaults } from '../shared/observe.ts';
 import type { FunctionComponent } from 'react';
 import { requestNotificationPermission } from './notify.ts';
 import { injectSettingsCss } from './settings/css.ts';
@@ -34,6 +35,7 @@ import {
 } from './settings/model-card.ts';
 import { makeMobileCard } from './settings/mobile-card.ts';
 import { makeMotionCard } from './settings/motion-card.ts';
+import { makeObserveCard } from './settings/observe-card.ts';
 import { makeModelPicker } from './settings/picker/index.ts';
 import { makeVoicePicker } from './settings/picker/voice-picker.ts';
 import { runNotificationTest } from './settings/notify-test.ts';
@@ -97,6 +99,7 @@ export function makePetConfigSection(
   const ModelCard = makeModelCard(rt, ModelPicker);
   const PhysicsCard = makePhysicsCard(rt);
   const MotionCard = makeMotionCard(rt);
+  const ObserveCard = makeObserveCard(rt);
   const ShortcutsCard = makeShortcutsCard(rt, ctx);
   const MobileCard = makeMobileCard(rt);
   const Actions = makeActions(rt);
@@ -278,6 +281,8 @@ export function makePetConfigSection(
     const [chatImageLimit, setChatImageLimit] = useState(20);
     // 笔记面板缩放倍率（全局默认）：1 = 标准；初值是内置默认，加载后由成品值覆盖。
     const [notePanelScale, setNotePanelScale] = useState(1);
+    // 桌面观察配置（顶层全局段）：默认关闭；初值是共享默认值，加载后由成品值覆盖。
+    const [observe, setObserve] = useState<ObserveConfig>(cloneObserveDefaults());
     // 头像预览的破缓存版本号：上传成功后换一个，预览才会重新取图（同一 URL 会被浏览器记住）。
     const [avatarVersion, setAvatarVersion] = useState(Date.now());
     // 头像上传中：按钮禁用并换文案，与「保存」的 busy 分开——上传不写配置。
@@ -321,6 +326,7 @@ export function makePetConfigSection(
         if (patch.chatMemoryRounds !== undefined) setChatMemory(patch.chatMemoryRounds);
         if (patch.chatImageLimit !== undefined) setChatImageLimit(patch.chatImageLimit);
         if (patch.notePanelScale !== undefined) setNotePanelScale(patch.notePanelScale);
+        if (patch.observe !== undefined) setObserve(patch.observe);
       },
       [replace],
     );
@@ -463,6 +469,7 @@ export function makePetConfigSection(
         notePanelScale,
         font,
         animationWeights: weights,
+        observe,
       }),
       busy: () => busy,
       setBusy,
@@ -573,6 +580,9 @@ export function makePetConfigSection(
 
     // 动作频率卡
     const resetWeights = (next: Weights): void => resetCard(() => setWeights(next), { animationWeights: next });
+
+    // 桌面观察卡
+    const resetObserve = (next: ObserveConfig): void => resetCard(() => setObserve(next), { observe: next });
 
     // 环境与定位卡：空串 = 跟随 IP 自动定位
     const resetEnvironment = (next: string): void =>
@@ -771,6 +781,13 @@ export function makePetConfigSection(
           onChange: setEnvironmentCity,
           defaults: defaults?.environmentCity ?? null,
           onReset: resetEnvironment,
+        }),
+        h(ObserveCard, {
+          busy,
+          value: observe,
+          onChange: setObserve,
+          defaults: defaults?.observe ?? null,
+          onReset: resetObserve,
         }),
         h(MenuCard, { busy, value: menu, onChange: setMenu }),
         h(Actions, {

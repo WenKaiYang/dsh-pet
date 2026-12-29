@@ -7,6 +7,8 @@ export const MENU_ORDER = [
   // 「查询列表」：列出全部已注册的余额服务商，点一项就用那一家查一次；排在「查看余额」之后。
   'balance-list',
   'show-environment',
+  // 「观察桌面」：开关顶层 observe.enabled（POST /observe/toggle），排在查询天气之后。
+  'observe',
   'todo',
   'note',
   'whisper',
@@ -31,6 +33,7 @@ export const MENU_LABELS: Readonly<Record<MenuItemId, string>> = {
   'show-balance': '查看余额',
   'balance-list': '查询列表',
   'show-environment': '查询天气',
+  observe: '观察桌面',
   todo: '待办事项',
   note: '笔记',
   whisper: '碎碎念',

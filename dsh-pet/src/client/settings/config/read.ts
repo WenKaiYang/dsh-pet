@@ -7,7 +7,8 @@
 import { DEFAULT_FONT } from '../../../shared/fonts.ts';
 import type { MemoryConfig, PowerContextConfig } from '../../../shared/memory.ts';
 import { DEFAULT_PHYSICS } from '../../../shared/physics.ts';
-import type { FontConfig, ModelSelection, Pet, PhysicsParams, Weights } from '../../../shared/types.ts';
+import type { FontConfig, ModelSelection, ObserveConfig, Pet, PhysicsParams, Weights } from '../../../shared/types.ts';
+import { mergeObserveDefaults } from '../../../shared/observe.ts';
 import { parseWeights } from '../../../shared/weights.ts';
 
 /** 宿主返回的成品聚合：`main` 是大配置条目，其余键是文件定义的其他宠物条目。 */
@@ -59,6 +60,8 @@ export interface MainConfigPatch {
   memory?: MemoryConfig;
   /** 天气城市覆盖；空串 = 跟随 IP 自动定位（与缺省不同，空串是可信值）。 */
   environmentCity?: string;
+  /** 桌面观察配置（顶层全局段）：缺省表示这次响应里没有可信值。 */
+  observe?: ObserveConfig;
   /** 物理参数：成品已按「内置默认 ← 用户层」填满，缺子键再用内置默认兜底一次。 */
   physics?: PhysicsParams;
   /** 字体：同物理参数。 */
@@ -141,6 +144,7 @@ export function readMainConfig(merged: MergedConfig): MainConfigPatch | null {
   const memory = readMemory(main.memory);
   if (memory) patch.memory = memory;
   if (typeof main.environmentCity === 'string') patch.environmentCity = main.environmentCity;
+  if (main.observe !== undefined) patch.observe = mergeObserveDefaults(main.observe);
   if (main.physics && typeof main.physics === 'object') {
     patch.physics = { ...DEFAULT_PHYSICS, ...(main.physics as PhysicsParams) };
   }

@@ -175,6 +175,12 @@ export function createMenuActions(deps: MenuActionDeps): MenuActions {
       fireAction(ROUTE_PATH + '/environment?pet=' + encodeURIComponent(petId) + '&surface=any&fresh=1', '天气查询动作');
       return;
     }
+    if (leaf.action === 'toggle-observe') {
+      // 桌面观察总开关：宿主翻转 observe.enabled 并写回配置（随后 requestRestart 让 helper 重读）。
+      console.info('[dsh-pet] 菜单切换桌面观察');
+      fireAction(ROUTE_PATH + '/observe/toggle', '桌面观察开关');
+      return;
+    }
     if (leaf.action === 'whisper') {
       // 手动碎碎念：文本随长轮询送达，不受 whisperEnabled 限制；surface 必填，本页面就是网页端。
       console.info('[dsh-pet] 菜单触发碎碎念 pet=' + petId + (leaf.image ? ' image=' + leaf.image : ''));

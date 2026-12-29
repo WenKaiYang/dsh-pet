@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dshHomeDir } from '../dsh-home.ts';
 import { HELPER_QUIT_REQUEST_MS, HELPER_QUIT_WAIT_MS, requestHelperQuit } from './quit.ts';
-import { BRIDGE_PREFIX } from './bridge.ts';
+import { BRIDGE_PREFIX, OBSERVE_PREFIX } from './bridge.ts';
 import type { BridgeHandler, BridgeRequest, BridgeResponse } from './bridge.ts';
 import { defaultHelperMain, defaultLaunch, readElectronVersion, shouldForceXWayland } from './electron.ts';
 import {
@@ -47,6 +47,8 @@ export interface HelperOptions {
   restartDelayMs?: number;
   /** bridge 协议处理器：renderer 的每条请求（配置/余额/碎碎念/素材等）都经它应答 */
   bridgeHandler?: BridgeHandler;
+  /** 桌面观察信号回调：helper 主进程 stdout 的 `dsh-pet-observe:` 行解析后交它（形状错误静默忽略） */
+  onObserveSignal?: (signal: unknown) => void;
 }
 
 /** 最小日志接口（宿主传 console 或统一日志器）；与 log-file 的 LoggerLike 同形。 */
@@ -251,7 +253,22 @@ export class HelperProcess {
         void this.handleBridgeLine(trimmed);
         continue;
       }
+      if (trimmed.startsWith(OBSERVE_PREFIX)) {
+        this.handleObserveLine(trimmed);
+        continue;
+      }
       this.logger.debug?.(`[dsh-pet desktop helper] ${trimmed}`);
+    }
+  }
+
+  /** 处理一条观察信号行：交给 onObserveSignal；没有回调或 JSON 坏了都静默忽略。 */
+  private handleObserveLine(line: string): void {
+    const cb = this.options.onObserveSignal;
+    if (!cb) return;
+    try {
+      cb(JSON.parse(line.slice(OBSERVE_PREFIX.length)));
+    } catch {
+      /* 非法信号行：下一次采样会覆盖，不打断进程通信 */
     }
   }
 

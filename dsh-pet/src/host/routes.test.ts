@@ -216,11 +216,13 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
     };
     assert.deepEqual(Object.keys(body.sections).sort(), [
       'balance',
+      'capabilities',
       'config',
       'env',
       'focusSession',
       'menu',
       'notify',
+      'observe',
       'workStatus',
     ]);
     assert.equal(body.sections.balance.counter, 0, '没人写过时 counter=0（前端首拉当基线）');

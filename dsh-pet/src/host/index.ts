@@ -44,6 +44,10 @@ import { TODO_FILE_NAME, TodoStore } from './todo/store.ts';
 import { NOTE_FILE_NAME, NoteStore } from './note/store.ts';
 import { join } from 'node:path';
 import type { PetRouteDeps } from './routes/types.ts';
+import { createObserveService } from './observe/service.ts';
+import { observeConfigOf } from './observe/config.ts';
+import { cuaAvailable } from './cua/probe.ts';
+import { hasGraphicalDisplay } from './helper-process.ts';
 
 /** 插件行 id（与 cordis.patch.yml 一致） */
 export const name = 'pet';
@@ -83,6 +87,13 @@ export function apply(ctx: any): void {
   const { reportDownload, stopDownloadSlotTimer } = downloadReport;
   const petLookup = createPetLookup({ state, configPaths });
   const { lock, sleep, sleepRefusalText } = petLookup;
+  // 桌面观察服务：接收 helper 上行信号，按规则写 /state 与宠物动画/气泡/语音（默认关闭）。
+  const observe = createObserveService({ configPaths, state, lock, sleep, log });
+  observe.setCapabilities({
+    desktopHelper: hasGraphicalDisplay(),
+    observeSignals: hasGraphicalDisplay(),
+    cua: cuaAvailable(ctx),
+  });
   const social = createSocialFeature({
     ctx,
     configPaths,
@@ -136,6 +147,12 @@ export function apply(ctx: any): void {
     thumbUserRoot,
     // 惰性取用：handlePetRoute 在下方装配，Helper 只在启动/收请求时才真正调用它
     getHandlePetRoute: () => httpRoute.handlePetRoute,
+    // 观察信号上行回到观察服务；helper 启动参数按当前配置现读（配置变更随 restart 生效）
+    onObserveSignal: (signal) => observe.onSignal(signal),
+    getObserveLaunch: () => {
+      const cfg = observeConfigOf(readAllConfig(configPaths).main);
+      return { enabled: cfg.enabled, pollMs: cfg.pollMs };
+    },
   });
   const { startHelper, stopHelperAndWait, markDisposed } = desktopHelper;
 
@@ -206,6 +223,11 @@ export function apply(ctx: any): void {
     ...desktopHelper,
     ...sessionNotify,
     ctx,
+    // 配置保存 / 重载桌面端时先刷新观察状态（关掉后 helper 不再上报，旧状态不能留在 /state 里）
+    requestRestart: async () => {
+      observe.refresh();
+      await desktopHelper.requestRestart();
+    },
     todos,
     notes,
     // 环境查询：/environment 与 system 时间行共用同一个取数口。

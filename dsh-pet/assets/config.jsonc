@@ -474,6 +474,25 @@
         "工作状态-原地踱步张望",  // index 3 waiting（approval/asked 等待批准）
         "工作状态-雀跃庆祝",      // index 4 success（turn/end completed 完成）
         "工作状态-垂头叹气冒汗"   // index 5 error（turn/end error/max-tokens 出错/达上限）
+      ],
+      // 桌面观察（host/observe；顶层 observe.enabled 开启时）：按索引 = 档位，勿在中间插入新档
+      //（新档只可追加到末尾）：
+      //   index 0 = focus（专注陪同，安静动画）
+      //   index 1 = break（久坐提醒）
+      //   index 2 = lateNight（深夜提醒）
+      //   index 3 = meeting（会议静默，只切动画）
+      //   index 4 = distraction（摸鱼提醒）
+      //   index 5 = away（离开）
+      //   index 6 = back（回来问候）
+      // 缺项 / 名字为空时由 host 内置回落名单兜底（observe/service.ts 的 OBSERVE_FALLBACK_ANIMS）。
+      "observe": [
+        "写代码",
+        "超大伸懒腰",
+        "打瞌睡被惊醒",
+        "女仆屈膝礼仪",
+        "玩游戏气急败坏",
+        "原地小憩沉眠",
+        "点击回应-元气挥手"
       ]
     },
     // 睡觉动作（可选）：外层是「套」——每次入睡随机挑一整套，start → loop → end 都从这套里取，
@@ -519,5 +538,28 @@
     "idle": 10,
     "turn": 5,
     "move": 5
+  },
+
+  // ===================== 桌面观察（顶层全局，M1） =====================
+  // 默认关闭：关闭时不采集、不提醒。开启后由桌面 helper 轮询前台窗口与空闲时间，
+  // 窗口标题与进程名只用于当场规则判定，不写入 /state、不落日志。
+  // 用户层写 observe 段时整段替换；缺的字段由 host/observe/config.ts 的默认值补齐。
+  "observe": {
+    "enabled": false,
+    "pollMs": 1500,
+    "signals": { "window": true, "idle": true, "screen": false },
+    "quietHours": ["23:00", "08:00"],
+    "excludeApps": ["1Password", "KeePassXC", "Bitwarden", "Windows Security", "BitLocker"],
+    "rules": {
+      "breakReminder": { "enabled": true, "focusMinutes": 50, "cooldownMinutes": 50 },
+      "lateNight": { "enabled": true, "after": "23:30", "cooldownMinutes": 240 },
+      "distraction": { "enabled": false, "apps": [], "cooldownMinutes": 30 },
+      "meetingSilent": {
+        "enabled": true,
+        "apps": ["teams", "zoom", "wemeetapp", "feishu", "lark", "dingtalk"]
+      },
+      "backFromAway": { "enabled": true, "awaySeconds": 600 }
+    },
+    "speak": true
   }
 }

@@ -13,6 +13,7 @@ import { isValidSizePercent } from '../../shared/pet-size.ts';
 import type { ConfigPaths } from './constants.ts';
 import { fontValid, modelSelectionValid, physicsValid, topFieldValid } from './validate.ts';
 import type { MemoryConfig } from '../../shared/memory.ts';
+import { parseObserveConfig } from '../observe/config.ts';
 
 /**
  * 保存用户层（PUT /config）：接受 pets + 全局开关 + physics / font / 两个模型 / 对话参数。
@@ -188,6 +189,9 @@ export function saveUserConfig(
   // 与 chatImageLimit 同一套语义——传了就校验后进白名单，没传则走下面的透传保留。
   const nps = o.notePanelScale;
   if (nps !== undefined && !topFieldValid('notePanelScale', nps)) return null;
+  // 桌面观察配置段（全局，整段）：走了白名单就必须合法，否则整包 400；没传则透传磁盘旧值。
+  const obs = o.observe;
+  if (obs !== undefined && !topFieldValid('observe', obs)) return null;
   const cleanModel = (v: Record<string, unknown>): { provider: string; model: string } => ({
     provider: String(v.provider).trim(),
     model: String(v.model).trim(),
@@ -242,6 +246,8 @@ export function saveUserConfig(
   if (cmr !== undefined) outConfig.chatMemoryRounds = Number(cmr);
   if (cil !== undefined) outConfig.chatImageLimit = Number(cil);
   if (nps !== undefined) outConfig.notePanelScale = Number(nps);
+  // 桌面观察（全局，整段）：与 physics 同一套语义——传了就校验后落规范化结果，没传则透传保留。
+  if (obs !== undefined) outConfig.observe = parseObserveConfig(obs);
   // 透传保留：请求体未携带的顶层字段，从 existing（磁盘现有用户文件）原样带回——
   // 设置页只提交 pets(+全局开关+physics+模型+对话历史条数)，手改的 whisperPrompt/memes/... 借此保住。
   // 白名单字段只在「请求体传了」时才算白名单（已由上方写入）；未传时走这里透传磁盘旧值——
@@ -279,6 +285,7 @@ export function saveUserConfig(
   // 踩过的坑：上面写进了 outConfig，但这里忘了登记，透传循环就用磁盘旧值把它盖回去，
   // 表现是「设置页保存后档位又弹回原来的值，怎么改都改不动」。
   if (nps !== undefined) bodyOwned.add('notePanelScale');
+  if (obs !== undefined) bodyOwned.add('observe');
   if (existing && typeof existing === 'object') {
     for (const key of Object.keys(existing)) {
       if (bodyOwned.has(key)) continue; // 白名单字段由请求体决定

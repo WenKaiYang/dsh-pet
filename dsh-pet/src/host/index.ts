@@ -154,6 +154,9 @@ export function apply(ctx: any): void {
     isCuaAvailable: () => cuaAvailable(ctx),
     ...(localExecutor === undefined ? {} : { localExecutor }),
     onStopped: () => cuaNarrator.reset(),
+    onLocalStart: () => cuaNarrator.beginExternal(),
+    onLocalProgress: (progress) => cuaNarrator.narrateExternal(progress.tierName, progress.label, progress.action),
+    onLocalEnd: (done) => cuaNarrator.endExternal(done),
   });
   ctx.effect(() => agentDelegator.attach(ctx), 'dsh-pet: agent delegator');
   // 后台预检本地控制组件（编译/启动原生控制器）：结果写回 sections.agent，入口不假报可用。

@@ -175,6 +175,61 @@ describe('cua/service —— 事件订阅、叙事、隐私与退订', () => {
     }
   });
 
+  test('本地代操作 external 生命周期：活跃占位、逐步叙事、完成后补 done 尾巴', async () => {
+    const env = makeEnv();
+    try {
+      const logger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as unknown as FileLogger;
+      const narrator = createCuaNarrator({
+        configPaths: env.paths,
+        state: env.state,
+        lock,
+        sleep,
+        log: logger,
+        doneIdleMs: 15,
+      });
+      narrator.beginExternal();
+      assert.equal(narrator.isActive(), true, '本地代操作进行中应让观察静默让路');
+      narrator.narrateExternal('act', '在「Notepad」里点一下', 'click');
+      assert.equal((env.state.read().pets.main?.anim?.data as { name?: string } | undefined)?.name, '原地敲击桌面互动');
+      assert.equal(
+        (env.state.read().pets.main?.say?.data as { text?: string } | undefined)?.text,
+        '在「Notepad」里点一下',
+      );
+      narrator.endExternal(true);
+      await wait(40);
+      assert.equal(
+        (env.state.read().pets.main?.anim?.data as { name?: string } | undefined)?.name,
+        '工作状态-雀跃庆祝',
+      );
+      assert.equal((env.state.read().pets.main?.say?.data as { text?: string } | undefined)?.text, '搞定啦～');
+      narrator.dispose();
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  test('本地代操作非 done 结束不补发完成气泡', async () => {
+    const env = makeEnv();
+    try {
+      const logger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as unknown as FileLogger;
+      const narrator = createCuaNarrator({
+        configPaths: env.paths,
+        state: env.state,
+        lock,
+        sleep,
+        log: logger,
+        doneIdleMs: 15,
+      });
+      narrator.beginExternal();
+      narrator.endExternal(false);
+      await wait(40);
+      assert.equal(env.state.read().pets.main?.say?.data ?? null, null);
+      narrator.dispose();
+    } finally {
+      env.cleanup();
+    }
+  });
+
   test('没有事件能力的 ctx 下 attach 安全返回空退订', () => {
     const env = makeEnv();
     try {

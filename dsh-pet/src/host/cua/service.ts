@@ -42,6 +42,12 @@ export interface CuaNarrator {
   attach(ctx: unknown): () => void;
   /** 是否有 Agent 正在用 CUA 操作（观察提醒据此静默让路）。 */
   isActive(): boolean;
+  /** 本地代操作开始：进入活跃状态，观察提醒静默让路；每次开始需配对一次 endExternal。 */
+  beginExternal(): void;
+  /** 本地代操作的一步：按档位写宠物动画 + 气泡 + 语音（文案由调用方脱敏）。 */
+  narrateExternal(tierName: CuaTierName, text: string, method: string): void;
+  /** 本地代操作结束：done 时安排完成尾巴，其余只退出活跃占位。 */
+  endExternal(done: boolean): void;
   /** 代操作被取消 / 异常结束：清掉进行中的活跃计时与完成尾巴，不再补发「搞定啦～」。 */
   reset(): void;
   /** 清理挂起的定时器。 */
@@ -109,6 +115,8 @@ export function createCuaNarrator(deps: CuaNarratorDeps): CuaNarrator {
   const doneIdleMs = deps.doneIdleMs ?? 2000;
 
   let activeOps = 0;
+  /** 进行中的本地代操作（独立模式执行器）数量：与 CUA 共用活跃 / 静默语义。 */
+  let externalRuns = 0;
   let waiting = false;
   let lastActivityAt = -Infinity;
   let lastNarratedAt = -Infinity;
@@ -247,9 +255,22 @@ export function createCuaNarrator(deps: CuaNarratorDeps): CuaNarrator {
   const reset = (): void => {
     clearDoneTimer();
     activeOps = 0;
+    externalRuns = 0;
     waiting = false;
     lastActivityAt = -Infinity;
     lastNarratedAt = -Infinity;
+  };
+
+  const beginExternal = (): void => {
+    externalRuns += 1;
+    markActive();
+  };
+
+  const endExternal = (done: boolean): void => {
+    externalRuns = Math.max(0, externalRuns - 1);
+    markActive();
+    if (done) scheduleDone();
+    else clearDoneTimer();
   };
 
   return {
@@ -282,8 +303,15 @@ export function createCuaNarrator(deps: CuaNarratorDeps): CuaNarrator {
       };
     },
     isActive(): boolean {
-      return waiting || activeOps > 0 || doneTimer !== null || now() - lastActivityAt < ACTIVE_TAIL_MS;
+      return (
+        waiting || activeOps > 0 || externalRuns > 0 || doneTimer !== null || now() - lastActivityAt < ACTIVE_TAIL_MS
+      );
     },
+    beginExternal,
+    narrateExternal(tierName, text, method): void {
+      emit(tierName, text, method, false);
+    },
+    endExternal,
     reset,
     dispose,
   };

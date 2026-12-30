@@ -9,7 +9,7 @@
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm';
 import type { PetImageRef, PetImageSink } from '../image-attachment.ts';
 import type { FileLogger } from '../log-file.ts';
-import { narrateOperation } from '../cua/narrate.ts';
+import { narrateOperation, type CuaTierName } from '../cua/narrate.ts';
 import { PET_CALL_IDENTITY, PET_OBSERVE_PURPOSE } from '../llm-call.ts';
 import { currentModel, modelLabel } from '../model-selection.ts';
 import { isSensitiveDelegationApp } from './policy.ts';
@@ -39,6 +39,8 @@ export interface LocalAgentProgress {
   action: string;
   app: string;
   label: string;
+  /** 动画档位名（与 CUA 叙事共用 events.cua 槽位）。 */
+  tierName: CuaTierName;
 }
 
 /** 执行器每步需要宿主提供的回调。 */
@@ -517,8 +519,11 @@ export function createLocalOperator(deps: LocalOperatorDeps): LocalAgentExecutor
             continue;
           }
         }
-        const narrated = action.type === 'wait' ? { text: '想一下' } : narrateOperation(method, inputOf(action), app);
-        hooks.onProgress({ action: method, app, label: narrated.text });
+        const narrated =
+          action.type === 'wait'
+            ? { text: '想一下', tierName: 'wait' as const }
+            : narrateOperation(method, inputOf(action), app);
+        hooks.onProgress({ action: method, app, label: narrated.text, tierName: narrated.tierName });
         try {
           if (action.type === 'wait') {
             await waitAbortable(action.ms, hooks.signal);

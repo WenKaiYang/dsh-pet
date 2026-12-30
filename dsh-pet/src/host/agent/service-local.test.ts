@@ -37,7 +37,10 @@ async function waitUntil(check: () => boolean, timeoutMs = 1000): Promise<void> 
   assert.ok(check(), `条件应在 ${timeoutMs}ms 内成立`);
 }
 
-function makeLocalHarness(executor: LocalAgentExecutor) {
+function makeLocalHarness(
+  executor: LocalAgentExecutor,
+  extra: Partial<Parameters<typeof createAgentDelegator>[0]> = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-agent-local-'));
   const state = new PollStateStore();
   const audit = createAgentAudit(join(dir, AGENT_AUDIT_FILE), log);
@@ -60,6 +63,7 @@ function makeLocalHarness(executor: LocalAgentExecutor) {
     isCuaAvailable: () => false,
     localExecutor: executor,
     confirmTimeoutMs: 1000,
+    ...extra,
   });
   delegator.attach({ on: () => () => {} });
   return {
@@ -102,7 +106,12 @@ describe('agent/service —— 独立模式本地执行器路径', () => {
       await h.delegator.decide(reply.requestId, 'once');
       await started.promise;
       assert.equal(snapshotOf(h.state).phase, 'running');
-      observedHooks?.onProgress({ action: 'click', app: 'notepad', label: '在「notepad」里点一下' });
+      observedHooks?.onProgress({
+        action: 'click',
+        app: 'notepad',
+        label: '在「notepad」里点一下',
+        tierName: 'act',
+      });
       assert.deepEqual(snapshotOf(h.state).progress, {
         action: 'click',
         app: 'notepad',
@@ -244,6 +253,37 @@ describe('agent/service —— 独立模式本地执行器路径', () => {
       await h.delegator.decide(second.requestId, 'reject');
       await waitUntil(() => snapshotOf(h.state).phase === 'idle');
       assert.equal(runs, 1);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('本地执行器接入宠物叙事回调：开始 / 进度 / 结束', async () => {
+    const events: string[] = [];
+    const executor: LocalAgentExecutor = {
+      available: () => true,
+      unavailableReason: () => '',
+      run: (_task, hooks) => {
+        hooks.onProgress({
+          action: 'click',
+          app: 'notepad',
+          label: '在「notepad」里点一下',
+          tierName: 'act',
+        });
+        return Promise.resolve({ result: 'done', reason: 'completed' });
+      },
+    };
+    const h = makeLocalHarness(executor, {
+      onLocalStart: () => events.push('start'),
+      onLocalProgress: (p) => events.push(`progress:${p.tierName}:${p.label}`),
+      onLocalEnd: (done) => events.push(`end:${String(done)}`),
+    });
+    try {
+      const reply = await h.delegator.request('打开记事本');
+      assert.ok(reply.ok);
+      await h.delegator.decide(reply.requestId, 'once');
+      await waitUntil(() => snapshotOf(h.state).phase === 'idle');
+      assert.deepEqual(events, ['start', 'progress:act:在「notepad」里点一下', 'end:true']);
     } finally {
       h.cleanup();
     }

@@ -19,7 +19,7 @@ import { promisify } from 'node:util';
 /** 异步执行 csc：避免同步编译阻塞宿主事件循环与启动。 */
 const execFileAsync = promisify(execFile);
 
-/** 一次本地输入动作（坐标是物理像素，与截图同一坐标系）。 */
+/** 一次本地输入动作（坐标是虚拟屏幕物理像素，与截图同一坐标系；左上角 (0,0)）。 */
 export type LocalDesktopAction =
   | { type: 'move'; x: number; y: number }
   | { type: 'click'; x: number; y: number; button?: 'left' | 'right'; count?: 1 | 2 }
@@ -27,7 +27,7 @@ export type LocalDesktopAction =
   | { type: 'type'; text: string }
   | { type: 'key'; key: string; modifiers?: readonly string[] };
 
-/** 一帧桌面截图（JPEG base64，不落盘）。 */
+/** 一帧桌面截图（虚拟屏幕 JPEG base64，不落盘）。 */
 export interface LocalScreenshot {
   readonly mediaType: 'image/jpeg';
   readonly base64: string;
@@ -165,6 +165,7 @@ using System.Windows.Forms;
 
 public static class DshPetController {
   [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [DllImport("user32.dll")] private static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint uCode, uint uMapType);
   [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
@@ -249,8 +250,13 @@ public static class DshPetController {
     try { return Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
   }
 
+  private static bool MoveTo(int x, int y) {
+    Rectangle vb = SystemInformation.VirtualScreen;
+    return SetCursorPos(x + vb.X, y + vb.Y);
+  }
+
   private static void Shot(out string data, out int width, out int height) {
-    Rectangle bounds = Screen.PrimaryScreen.Bounds;
+    Rectangle bounds = SystemInformation.VirtualScreen;
     width = bounds.Width;
     height = bounds.Height;
     using (Bitmap bmp = new Bitmap(width, height, PixelFormat.Format24bppRgb))
@@ -322,7 +328,11 @@ public static class DshPetController {
 
   public static int Main(string[] args) {
     try { Console.InputEncoding = new UTF8Encoding(false); Console.OutputEncoding = new UTF8Encoding(false); } catch { }
-    try { SetProcessDPIAware(); } catch { }
+    try {
+      if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+    } catch {
+      try { SetProcessDPIAware(); } catch { }
+    }
     BuildKeyMap();
     string line;
     while ((line = Console.In.ReadLine()) != null) {
@@ -349,7 +359,7 @@ public static class DshPetController {
             break;
           case "move": {
             int x = int.Parse(parts[2]); int y = int.Parse(parts[3]);
-            if (!SetCursorPos(x, y)) throw new InvalidOperationException("SetCursorPos failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            if (!MoveTo(x, y)) throw new InvalidOperationException("SetCursorPos failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
             WriteOk(id, "ok");
             break;
           }
@@ -357,7 +367,7 @@ public static class DshPetController {
             int x = int.Parse(parts[2]); int y = int.Parse(parts[3]);
             string button = parts.Length > 4 ? parts[4] : "left";
             int count = parts.Length > 5 ? int.Parse(parts[5]) : 1;
-            if (!SetCursorPos(x, y)) throw new InvalidOperationException("SetCursorPos failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            if (!MoveTo(x, y)) throw new InvalidOperationException("SetCursorPos failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
             Thread.Sleep(30);
             uint down = button == "right" ? 0x0008u : 0x0002u;
             uint up = button == "right" ? 0x0010u : 0x0004u;
@@ -373,7 +383,7 @@ public static class DshPetController {
           case "scroll": {
             int deltaY = int.Parse(parts[2]);
             if (parts.Length >= 5 && parts[3] != "-" && parts[4] != "-") {
-              SetCursorPos(int.Parse(parts[3]), int.Parse(parts[4]));
+              MoveTo(int.Parse(parts[3]), int.Parse(parts[4]));
               Thread.Sleep(10);
             }
             Wheel(deltaY);

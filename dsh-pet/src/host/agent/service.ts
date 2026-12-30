@@ -15,7 +15,7 @@ import { sessionIdOf, shouldNotifySession } from '../notify-events.ts';
 import { isSensitiveDelegationApp, isSensitiveTaskText } from './policy.ts';
 import type { AgentAuditLog } from './audit.ts';
 import type { AgentDispatch } from './dsh-dispatch.ts';
-import type { LocalAgentExecutor } from './local-operator.ts';
+import type { LocalAgentExecutor, LocalAgentProgress } from './local-operator.ts';
 
 /** 本地代操作在 trustedSessions / 会话匹配里使用的伪会话 id（独立模式没有 DSH 会话）。 */
 const LOCAL_SESSION_ID = 'standalone-local';
@@ -37,6 +37,10 @@ export interface AgentDelegatorDeps {
   readonly now?: () => number;
   /** 委托以非 done 结束（取消 / 出错 / 拒绝）时通知 CUA 叙事复位，避免补发「搞定啦～」。 */
   readonly onStopped?: () => void;
+  /** 本地代操作接入宠物叙事 / 活跃状态：开始、每步进度、结束（done 决定是否补完成尾巴）。 */
+  readonly onLocalStart?: () => void;
+  readonly onLocalProgress?: (progress: LocalAgentProgress) => void;
+  readonly onLocalEnd?: (done: boolean) => void;
 }
 
 /** 请求结果。 */
@@ -105,6 +109,8 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
   let activeLocal: AbortController | null = null;
   /** 每次 finish / 取消递增：让迟到的本地回调失效。 */
   let activeRunToken = 0;
+  /** 本地代操作的叙事活跃占位是否已开启（与 onLocalStart / onLocalEnd 配对）。 */
+  let localNarrating = false;
 
   const clearConfirmTimer = (): void => {
     if (confirmTimer !== null) {
@@ -156,12 +162,15 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     activeRunToken += 1;
     activeLocal?.abort();
     activeLocal = null;
+    const endLocalNarration = localNarrating;
+    localNarrating = false;
     activeMode = 'dsh';
     activeSessionId = '';
     lastCuaApp = '';
     busy = false;
     snap = { ...snap, phase: 'idle', requestId: null, task: '', deadlineAt: null, progress: null, last };
     publish(snap);
+    if (endLocalNarration) deps.onLocalEnd?.(result === 'done');
     if (result !== 'done') deps.onStopped?.();
     log.info(`[dsh-pet] 代操作结束 result=${result} reason=${reason || '-'}`);
   };
@@ -220,6 +229,8 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     const controller = new AbortController();
     activeLocal = controller;
     const token = activeRunToken;
+    localNarrating = true;
+    deps.onLocalStart?.();
     void executor
       .run(task, {
         signal: controller.signal,
@@ -233,6 +244,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
           if (progress.action !== '') {
             audit.append({ ts: now(), action: progress.action, app: shown, result: 'observed' });
           }
+          deps.onLocalProgress?.(progress);
         },
         onSensitiveApp: (app) => {
           if (activeRunToken !== token || snap.phase !== 'running') return;
@@ -530,6 +542,10 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     activeRunToken += 1;
     activeLocal?.abort();
     activeLocal = null;
+    if (localNarrating) {
+      localNarrating = false;
+      deps.onLocalEnd?.(false);
+    }
     activeMode = 'dsh';
     busy = false;
     activeSessionId = '';

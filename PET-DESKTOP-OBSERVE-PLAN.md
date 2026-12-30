@@ -328,3 +328,34 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 
 `G0 → G1`（本次 M1 交付）→ `G2`（独立价值高、风险低）→ `G3`（含 G3-0 调研决策点）→ `G4`（可选）→ `G5`。
 
+## 11. 下一阶段开发计划（2026-12-30）
+
+按价值与风险排序；每批完成后同步更新本节状态与验收清单 `QA-DESKTOP-OBSERVE.md`。
+
+### 第 1 批 · 收尾与体验一致性（进行中）
+
+- [x] 真实环境验收清单：`QA-DESKTOP-OBSERVE.md`（DSH Desktop / DSH web / 独立模式 / 隐私 / 门禁）
+- [x] 本地代操作接入统一 agent 活跃与叙事：`CuaNarrator.beginExternal / narrateExternal / endExternal`，本地每一步驱动宠物动画 / 气泡 / 语音，进行期间观察提醒静默让路
+- [ ] G5-2 观察 / 代操作新动画素材：按 `prompts/桌面观察与代操作动画清单.md` 优先制作 `观察-举休息牌`、`代操作-凑近看屏`、`代操作-戳一下`、`代操作-比耶收工`
+
+### 第 2 批 · 本地代操作可用性与安全
+
+- [x] 多显示器与混合 DPI：控制器改截 `SystemInformation.VirtualScreen`，输入坐标按虚拟屏幕原点偏移；进程优先 per-monitor DPI v2，失败回落 `SetProcessDPIAware`
+- [ ] 视觉模型独立配置（`agentModel`）与视觉能力预检，避免把纯文本模型配给本地代操作
+- [ ] 全局急停（全局快捷键 / 托盘「立即停止代操作」）与常驻「代操作中」标识
+- [ ] 风险扩展：UAC 安全桌面 / 登录支付删除确认弹窗识别直接 `fail`；提升权限窗口 `SendInput` 失败给出可读原因
+- [ ] 长文本 / 中文输入剪贴板粘贴回退；单步 token / 耗时 / 截图数结构化日志
+
+### 第 3 批 · 质量与体验深化
+
+- [ ] Windows UIA 无障碍树辅助定位（控件名 + 位置），纯视觉坐标作为兜底
+- [ ] 收敛 `shared/chat/dom.ts` 与 `client/chat` 两套状态渲染，避免提示分叉
+- [ ] 构建产物端到端测试：mock OpenAI / Anthropic SSE + 假桌面，覆盖打包后的多模态与本地代操作链路
+- [ ] 观察统计与隐私面板（专注时长 / 最近一次视觉分析模型与时间）
+
+### 第 4 批 · 平台与产品化
+
+- [ ] macOS（Accessibility + CGEvent）/ Linux（xdotool / ydotool）本地执行器后端与权限引导
+- [ ] 独立模式设置页「本地代操作」能力卡片（控制器 / 模型 / 缓存 / 审计入口）
+- [ ] 本地代操作 Agent 升级：多步规划、执行后校验、任务预算、敏感信息预筛
+

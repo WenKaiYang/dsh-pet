@@ -1,6 +1,6 @@
 /**
- * 桌面观察卡（main 条目顶层 `observe` 段）：总开关、朗读开关、静音时段、排除名单与各规则开关。
- * 只改本地状态，随「保存」整包写入；默认关闭，不提供截屏 / 视觉理解开关（M4 再加）。
+ * 桌面观察卡（main 条目顶层 `observe` 段）：总开关、朗读开关、视觉理解开关、静音时段、排除名单与各规则开关。
+ * 只改本地状态，随「保存」整包写入；默认关闭、默认不截屏；视觉理解的周期与上限在配置里调。
  * @module dsh-pet/src/client/settings/observe-card
  */
 import type { FunctionComponent } from 'react';

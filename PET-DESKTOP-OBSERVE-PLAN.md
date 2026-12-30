@@ -1,6 +1,6 @@
 # 桌面观察与代操作实施计划
 
-- 状态：G0、G1、G2、G3、G4 已完成（G3 走方案 A；G4 视觉理解含「看看我在干嘛」菜单项与设置页开关，观察中常驻标识仍延后）；全量门禁通过
+- 状态：G0、G1、G2、G3、G4 已完成（G3 走方案 A；G4 视觉理解含「看看我在干嘛」菜单项与设置页开关）；观察中常驻标识（网页 / 桌面）与托盘 / 快捷键暂停、桌面端周期视觉分析已补齐；G5-1（Cordis 只读快照 + api-tester）与 G5-3（pet pack 示例）已完成，G5-2 新素材待制（清单见 `prompts/桌面观察与代操作动画清单.md`）；全量门禁通过
 - 修订依据：2026-12-29 本机 DSH 接口探测 + ChatGPT / DeepSeek 方案调研
 - 开发分支：`feature/pet-desktop-observe`（从 `main` 创建）
 - 关联文档：`FEATURES.md`（工作状态联动）、`API.md`、`CORDIS.md`
@@ -172,7 +172,7 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 ## 9. 风险与未决
 
 - 用户层 DSH 若未启用内置「自动电脑操作」或会话用的是不含 CUA 的预设，M2 只体现为能力不可用。
-- ~~方案 A 依赖的 DSH 会话输入接口尚未确认，M3 先探测。~~ 已确认可行（见第 6 节 G3-0 结论）：`ctx.sessionController.prompt` / `ctx.agents.get(...).followup`。剩余风险是 DSH 小版本间宿主服务名或 `UserMessage` 构造签名变化，G3 需做软探测与降级。
+- ~~方案 A 依赖的 DSH 会话输入接口尚未确认，M3 先探测。~~ 已确认可行（见第 6 节 G3-0 结论）：`ctx.sessionController.prompt` / `ctx.agents.get(...).followup` / `sessionController.resolveAgent`。当前实现走 `resolveAgent + followup`（未调用 `sessionController.prompt`），仅在真实 DSH 0.4.0-rc.1 上做过接口形态软探测；如 `prompt` 的完整准入（附件 / 队列 / 去重）成为必需，需在真实环境验证后切换。剩余风险是 DSH 小版本间宿主服务名或 `UserMessage` 构造签名变化，G3 需做软探测与降级。
 - Windows 前台窗口探测若 PowerShell 不可用（受限环境），降级为仅空闲时间 + CUA 事件。
 - 观察隐私：默认只读窗口标题 / 进程名、不截屏、不落盘；开启截屏分析时设置页明确告知会发送给哪个模型。
 - 新动画素材制作周期长，M1 全程用现有动画回落。
@@ -301,6 +301,8 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 - 新增单测全部通过，全量门禁通过。
 
 ### 10.6 G5 · 开放与素材（对应 M5，建议按需）
+
+> 状态：**G5-1 / G5-3 已完成**（宿主 `petApi7340.observe` / `.agent` 只读快照、api-tester「观察与代操作」页、CORDIS/API/OpenAPI 同步、pet pack 覆盖示例）；**G5-2 待制**：新素材提示词与接入清单一经列入 `prompts/桌面观察与代操作动画清单.md`，素材仍由现有动画回落。
 
 | 任务 | 内容 | 涉及位置 |
 | --- | --- | --- |

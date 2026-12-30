@@ -142,6 +142,8 @@ export function createObserveService(deps: ObserveServiceDeps): ObserveService {
       scene: reactor.scene(),
       since: lastSince,
       signals: { window: cfg.signals.window, idle: cfg.signals.idle, screen: cfg.signals.screen },
+      // 桌面端周期视觉理解只读这一项作为节拍；上限仍由宿主 /observe/analyze 的闸门把守。
+      vision: { intervalMinutes: cfg.vision.intervalMinutes },
     };
     const key = JSON.stringify(data);
     if (key === publishedObserve) return;

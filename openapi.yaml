@@ -4322,7 +4322,8 @@ components:
               description: |
                 桌面观察状态（顶层 `observe` 配置驱动）。只含场景与信号开关，**不含窗口标题或进程名**。
                 `enabled` 来自配置；`active` 表示已启用且最近有 helper 信号上报；
-                `scene` 为 idle / focus / meeting / distraction / away；`since` 是当前场景开始时刻（ms）。
+                `scene` 为 idle / focus / meeting / distraction / away；`since` 是当前场景开始时刻（ms）；
+                `vision.intervalMinutes` 是视觉理解的周期分析间隔（桌面端按此节拍低频截屏）。
               required: [counter, data]
               properties:
                 counter:
@@ -4349,6 +4350,12 @@ components:
                           type: boolean
                         screen:
                           type: boolean
+                    vision:
+                      type: object
+                      description: 视觉理解的周期配置（客户端只读 intervalMinutes 作为节拍；上限由 analyze 闸门把守）。
+                      properties:
+                        intervalMinutes:
+                          type: number
             capabilities:
               type: object
               description: 宿主能力位：桌面 helper / 观察信号 / DSH 内置 Computer Use 是否可用（启动时写一次，状态变化时更新）。

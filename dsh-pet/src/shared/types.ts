@@ -292,7 +292,7 @@ export interface ObserveConfig {
   enabled: boolean;
   /** 前台窗口轮询间隔（毫秒）；小于 500 按 500 处理。 */
   pollMs: number;
-  /** 采集哪些信号：window = 前台窗口，idle = 空闲时间，screen = 允许截屏理解（M1 不启用）。 */
+  /** 采集哪些信号：window = 前台窗口，idle = 空闲时间，screen = 允许截屏视觉理解（默认关闭）。 */
   signals: { window: boolean; idle: boolean; screen: boolean };
   /** 静音时段（[开始, 结束]，HH:MM，可跨午夜）：只弹气泡、不朗读。 */
   quietHours: [string, string];

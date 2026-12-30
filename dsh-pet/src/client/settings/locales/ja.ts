@@ -32,6 +32,7 @@ export const ja: Record<Key, string> = {
   'shortcut.hear': '音声入力',
   'shortcut.capture': 'スクリーンショットを会話へ',
   'shortcut.position': '位置を指定',
+  'shortcut.observe': 'デスクトップ観察の一時停止 / 再開',
   shortcutCardTitle: 'ショートカット',
   shortcutCardHint: 'ペットのショートカットとグローバルショートカット。',
   shortcutRowChat: '会話を開く',
@@ -44,6 +45,7 @@ export const ja: Record<Key, string> = {
   shortcutRowSleep: '寝る / 起きる',
   shortcutRowPosition: '位置を指定',
   shortcutRowDisplay: '表示位置',
+  shortcutRowObserve: 'デスクトップ観察',
   shortcutRowSidebar: 'サイドバーの会話を開く',
   shortcutGroupPet: 'ペットのショートカット',
   shortcutGroupPetHint:
@@ -338,5 +340,5 @@ export const ja: Record<Key, string> = {
   agentAuditFile: 'Delegation audit log',
   observeVision: 'Vision (Look at my screen)',
   observeVisionHint:
-    'When enabled, right-click "Look at my screen" sends a screenshot to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
+    'When enabled, right-click "Look at my screen" captures on demand; on desktop a screenshot is also captured periodically at the configured interval while observation is on. Screenshots are sent only to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
 };

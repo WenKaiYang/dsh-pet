@@ -102,6 +102,48 @@ export function mergeObserveDefaults(raw: unknown): ObserveConfig {
   };
 }
 
+/** 宿主写入 `/state` 的 `sections.observe` 快照形状（客户端只读消费）。 */
+export interface ObserveStateView {
+  /** 总开关（来自配置）。 */
+  readonly enabled: boolean;
+  /** 已启用且最近有 helper 信号上报。 */
+  readonly active: boolean;
+  /** 当前场景。 */
+  readonly scene: string;
+  /** 当前场景开始时刻（ms）。 */
+  readonly since: number;
+  /** 采集信号开关。 */
+  readonly signals: { readonly window: boolean; readonly idle: boolean; readonly screen: boolean };
+  /** 视觉理解周期配置（仅 intervalMinutes；上限由宿主闸门把守）。 */
+  readonly vision: { readonly intervalMinutes: number };
+}
+
+/**
+ * 收窄 `sections.observe` 的 `data`：形状非法返回 null，客户端跳过这一拍。
+ *
+ * @param data - 叶子里的原始 data。
+ * @returns 完整观察快照或 null。
+ */
+export function readObserveState(data: unknown): ObserveStateView | null {
+  if (data === null || data === undefined) return null;
+  if (typeof data !== 'object' || Array.isArray(data)) return null;
+  const r = data as Record<string, unknown>;
+  const sig = r.signals && typeof r.signals === 'object' ? (r.signals as Record<string, unknown>) : {};
+  const vision = r.vision && typeof r.vision === 'object' ? (r.vision as Record<string, unknown>) : {};
+  const interval =
+    typeof vision.intervalMinutes === 'number' && Number.isFinite(vision.intervalMinutes) && vision.intervalMinutes > 0
+      ? vision.intervalMinutes
+      : 0;
+  return {
+    enabled: r.enabled === true,
+    active: r.active === true,
+    scene: typeof r.scene === 'string' ? r.scene : 'idle',
+    since: typeof r.since === 'number' && Number.isFinite(r.since) ? r.since : 0,
+    signals: { window: sig.window === true, idle: sig.idle === true, screen: sig.screen === true },
+    vision: { intervalMinutes: interval },
+  };
+}
+
 /** 视觉理解返回给前端的结论。 */
 export interface ObserveAnalyzeReply {
   readonly ok: true;

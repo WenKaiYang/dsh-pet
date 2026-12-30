@@ -233,6 +233,15 @@ export function createHostSetup(ctx: HostSetupContext): HostSetup {
       list: listChatMemoryProviders,
       resolve: resolveChatMemoryProvider,
     },
+    // 桌面观察：只读快照（当前观察状态与宿主能力位）；开关 / 分析仍走 HTTP（控制通道唯一）。
+    observe: {
+      state: () => state.read().sections.observe.data,
+      capabilities: () => state.read().sections.capabilities.data,
+    },
+    // 代操作委托：只读当前委托快照（phase / progress / last）；发起 / 确认 / 取消走 HTTP。
+    agent: {
+      state: () => state.read().sections.agent.data,
+    },
   });
 
   // 播放记录表（issue #122 第 3 项）：由渲染端上报驱动的状态机 + 等待者。

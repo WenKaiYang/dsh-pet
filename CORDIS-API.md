@@ -32,6 +32,9 @@ dsh-pet 提供两个 Cordis 服务：页面内的 `petApi7340`（浏览器半侧
 | `memory.register(def)` | 注册一个对话与碎碎念实现 |
 | `memory.list()` | 列出全部记忆实现 |
 | `memory.resolve(id)` | 按 id 取已注册的实现实例（未注册回落内置） |
+| `observe.state()` | 读桌面观察当前快照（场景 / 开关 / 信号 / 视觉周期；只读） |
+| `observe.capabilities()` | 读宿主能力位（桌面 helper / 观察信号 / 内置 CUA） |
+| `agent.state()` | 读代操作委托当前快照（阶段 / 进度 / 最近结果；只读） |
 
 ---
 

@@ -17,6 +17,7 @@ import {
   PET_CAPTURE_COMMAND_ID,
   PET_FLOAT_COMMAND_ID,
   PET_HEAR_COMMAND_ID,
+  PET_OBSERVE_COMMAND_ID,
   PET_POSITION_COMMAND_ID,
   petShortcutKeycap,
   registerPetCardShortcuts,
@@ -87,13 +88,19 @@ afterEach(() => {
 /** 默认组合，与源码里的绑定同源；测试只用于断言兜底文案。 */
 const FLOAT_DEFAULT_KEYCAP = keycapOf({ code: 'KeyL', modifiers: ['primary', 'shift'] });
 
-describe('registerPetCardShortcuts —— 桌宠卡片的四条命令', () => {
-  test('注册四条命令，键位分别是 Ctrl+Shift+L / M / S / G', () => {
+describe('registerPetCardShortcuts —— 桌宠卡片的五条命令', () => {
+  test('注册五条命令，键位分别是 Ctrl+Shift+L / M / S / G / O', () => {
     const { host, commands } = makeHost();
     registerPetCardShortcuts(host, (key) => key);
     assert.deepEqual(
       [...commands.keys()].sort(),
-      [PET_FLOAT_COMMAND_ID, PET_HEAR_COMMAND_ID, PET_CAPTURE_COMMAND_ID, PET_POSITION_COMMAND_ID].sort(),
+      [
+        PET_FLOAT_COMMAND_ID,
+        PET_HEAR_COMMAND_ID,
+        PET_CAPTURE_COMMAND_ID,
+        PET_POSITION_COMMAND_ID,
+        PET_OBSERVE_COMMAND_ID,
+      ].sort(),
     );
     assert.deepEqual(commands.get(PET_FLOAT_COMMAND_ID)?.defaults['web:windows'], {
       code: 'KeyL',
@@ -111,6 +118,10 @@ describe('registerPetCardShortcuts —— 桌宠卡片的四条命令', () => {
       code: 'KeyG',
       modifiers: ['primary', 'shift'],
     });
+    assert.deepEqual(commands.get(PET_OBSERVE_COMMAND_ID)?.defaults['web:windows'], {
+      code: 'KeyO',
+      modifiers: ['primary', 'shift'],
+    });
   });
 
   test('标题取的是传进来的翻译键', () => {
@@ -120,6 +131,7 @@ describe('registerPetCardShortcuts —— 桌宠卡片的四条命令', () => {
     assert.equal(commands.get(PET_HEAR_COMMAND_ID)?.label(), 'T:shortcut.hear');
     assert.equal(commands.get(PET_CAPTURE_COMMAND_ID)?.label(), 'T:shortcut.capture');
     assert.equal(commands.get(PET_POSITION_COMMAND_ID)?.label(), 'T:shortcut.position');
+    assert.equal(commands.get(PET_OBSERVE_COMMAND_ID)?.label(), 'T:shortcut.observe');
   });
 
   test('按「打开对话」→ 作用在登记的那只宠物上', () => {

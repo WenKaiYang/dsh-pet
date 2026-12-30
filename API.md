@@ -178,7 +178,7 @@ dsh-pet 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由
 
 每个 `{…}` 是一个叶子 `{ counter, data }`：**`counter` 变了就表示它更新了**（唯一判据）。
 
-- `sections.observe`：桌面观察状态（`enabled` / `active` / `scene` / `since` / `signals`），只含场景与开关，**不含窗口标题或进程名**；开关走 `POST /observe/toggle` 或 `PUT /config` 的 `observe` 字段。
+- `sections.observe`：桌面观察状态（`enabled` / `active` / `scene` / `since` / `signals` / `vision.intervalMinutes`），只含场景与开关，**不含窗口标题或进程名**；开关走 `POST /observe/toggle` 或 `PUT /config` 的 `observe` 字段。
 - `sections.capabilities`：宿主能力位（`desktopHelper` / `observeSignals` / `cua`），启动时写一次、状态变化时更新。
 - `sections.agent`：代操作委托状态（`available` / `unavailableReason` / `phase` / `requestId` / `task` / `deadlineAt` / `progress` / `last`）。`task` 只在确认 / 执行期间保留；`progress` 只含动作类型、应用名与脱敏短语，不含输入文本；终态结果在 `last.result`（done / cancelled / rejected / error）。
 

@@ -205,12 +205,20 @@ Object.assign(PetSprite.prototype, {
     this.tip = document.createElement('div');
     this.tip.className = S.TOOLTIP_CLASS;
     this.tip.setAttribute('aria-hidden', 'true');
+    // 观察中常驻标识：仅第一个桌面窗口显示（见 events.js applyObserveLeaf），纯展示不参与命中判定。
+    this.observeBadge = document.createElement('div');
+    this.observeBadge.className = 'pet-observe-badge';
+    this.observeBadge.textContent = '👀 观察中';
+    this.observeBadge.dataset.active = '0';
+    this.observeBadge.style.display = 'none';
+    this.observeBadge.setAttribute('aria-hidden', 'true');
 
     stage.appendChild(this.videoA);
     stage.appendChild(this.videoB);
     stage.appendChild(this.hit);
     this.el.appendChild(this.bubble);
     this.el.appendChild(this.tip);
+    this.el.appendChild(this.observeBadge);
     this.el.appendChild(stage);
     rootEl.appendChild(this.el);
     this.position();

@@ -72,14 +72,14 @@ README 的「插件功能」只列能力清单，这里把这六项展开说。
 
 ## 👀 桌面观察（Observe）
 
-1. **入口与开关**：右键「观察桌面」翻转总开关，或在设置页「桌面观察」卡片里改总开关 / 朗读 / 静音时段 / 排除名单 / 规则开关；默认关闭，关闭时不采集、不提醒。
+1. **入口与开关**：右键「观察桌面」、托盘「观察桌面」或快捷键 `Ctrl/Cmd+Shift+O` 翻转总开关，也可在设置页「桌面观察」卡片里改总开关 / 朗读 / 静音时段 / 排除名单 / 规则开关；默认关闭，关闭时不采集、不提醒。开启期间网页左下角与桌面首只宠物窗口显示常驻「👀 观察中」标识（网页端点击标识即可暂停），关闭后标识立即消失。
 2. **采集什么**：仅桌面端形态由 helper 采集前台进程名、空闲秒数与锁屏状态；只用于当场规则判定，不写入 `/state`、不落日志、默认不截屏。
-3. **视觉理解（可选）**：设置页「桌面观察」卡片里的「视觉理解」对应 `observe.signals.screen`（默认关）；开启后右键「看看我在干嘛」才会截一帧当前屏幕，经现有附件管线交给当前对话模型并返回结构化场景 + 气泡；模型失败 / 超时 / 输出非法 / 不支持图片时回落纯规则场景，不编造、不改场景与冷却；截图不落用户目录；频率受 `observe.vision.maxPerHour` 与 `intervalMinutes` 上限约束。默认关闭时该菜单项零截屏、零外发请求。
+3. **视觉理解（可选）**：设置页「桌面观察」卡片里的「视觉理解」对应 `observe.signals.screen`（默认关）；开启后右键「看看我在干嘛」按需截一帧当前屏幕，桌面端另按 `observe.vision.intervalMinutes`（默认 5 分钟）低频自动周期分析；截图经现有附件管线交给当前对话模型并返回结构化场景 + 气泡；模型失败 / 超时 / 输出非法 / 不支持图片时回落纯规则场景，不编造、不改场景与冷却；截图不落用户目录；频率受 `observe.vision.maxPerHour` 与 `intervalMinutes` 上限约束。默认关闭时零截屏、零外发请求。
 3. **场景**：`idle` / `focus` / `meeting` / `distraction` / `away`；优先级 `away > meeting > distraction > focus > idle`，专注应用走内置名单（IDE / 终端等，包含匹配）。
 4. **规则**：久坐提醒（连续专注默认 50 分钟一次，冷却 50 分钟）、深夜提醒（默认 23:30 之后一次，冷却 4 小时）、摸鱼提醒（默认关闭）、会议静默、离开 10 分钟后回来问候一次。
 5. **静音与让路**：静音时段内只弹气泡不朗读；睡觉、被占用锁、Agent 正在操作电脑期间不出声也不弹观察气泡，解除后补发（不丢冷却计时）。优先级 `待办提醒 > 观察提醒 > 碎碎念`。
 6. **动画**：`animations.events.observe` 按档位配置（focus / break / lateNight / meeting / distraction / away / back），缺项回落内置名单。
-7. **状态**：`GET /state` 新增 `sections.observe`（`enabled` / `active` / `scene` / `since` / `signals`）与 `sections.capabilities`（`desktopHelper` / `observeSignals` / `cua`）。
+7. **状态**：`GET /state` 新增 `sections.observe`（`enabled` / `active` / `scene` / `since` / `signals` / `vision.intervalMinutes`）与 `sections.capabilities`（`desktopHelper` / `observeSignals` / `cua`）。
 
 ## 🤖 CUA 叙事（Computer Use）
 

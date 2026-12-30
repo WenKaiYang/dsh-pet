@@ -180,6 +180,16 @@ function createTray({
       }))
       .filter((pet) => pet.id);
     if (!pets.length) return null; // 配置里没有任何宠物：没有可切换的对象，不建托盘
+    const observeEnabled = !!(merged && merged.main && merged.main.observe && merged.main.observe.enabled === true);
+    /** 翻转桌面观察总开关；与右键「观察桌面」走同一接口，随后重读配置刷新勾选。 */
+    async function toggleObserve() {
+      try {
+        await hostRequest('POST', petRoute + '/observe/toggle', '{}');
+      } catch (e) {
+        console.error('[dsh-pet-desktop-helper] tray observe toggle failed:', String(e && e.message ? e.message : e));
+      }
+      await refreshTray();
+    }
     const canQuit = await canQuitSelf();
     // 只给独立应用：bridge 下 helper 由宿主拉起，自己起来会被存活检查判死。
     // 三个平台都有自己的落地方式：win/mac 用系统登录项，Linux 用 XDG autostart 条目。
@@ -229,6 +239,7 @@ function createTray({
         checked: isDesktopDisplay(pet.display),
         click: () => traySetPetDisplay(pet.id, toggleDisplay(pet.display)),
       })),
+      { label: '观察桌面', type: 'checkbox', checked: observeEnabled, click: () => void toggleObserve() },
       ...(appItems.length ? [{ type: 'separator' }, ...appItems] : []),
     ]);
   }

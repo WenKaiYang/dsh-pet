@@ -819,6 +819,9 @@
         <button type="button" data-view="menu">
           <span class="ico">🧪</span><span>其他</span>
         </button>
+        <button type="button" data-view="observe">
+          <span class="ico">👀</span><span>观察与代操作</span>
+        </button>
         <button type="button" data-view="state">
           <span class="ico">📋</span><span>实时状态</span>
         </button>
@@ -1597,6 +1600,89 @@
                 <span class="hint">读到即清空</span>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 桌面观察与代操作委托：POST /observe/toggle · POST /agent/*（状态读 /state） ── -->
+      <section class="view" id="view-observe">
+        <div class="card">
+          <div class="card-head">
+            <h2>桌面观察</h2>
+            <span class="hint">GET /state · POST /observe/toggle</span>
+          </div>
+          <div class="card-body">
+            <details class="desc">
+              <summary>翻转观察总开关（写回用户配置并重启桌面 Helper）；状态读 /state 的 observe / capabilities 段</summary>
+              <div class="desc-body">
+                与右键「观察桌面」和设置页「桌面观察」卡片同一条写路径：
+                <span class="mono">POST /observe/toggle</span> 不传参，翻转
+                <span class="mono">observe.enabled</span> 并落盘；观察状态只认
+                <span class="mono">sections.observe</span>（<span class="mono">enabled</span> /
+                <span class="mono">active</span> / <span class="mono">scene</span> /
+                <span class="mono">signals</span> / <span class="mono">vision.intervalMinutes</span>），
+                能力位在 <span class="mono">sections.capabilities</span>。
+              </div>
+            </details>
+            <div class="row">
+              <label>观察状态</label>
+              <div class="ctl"><span class="mono" id="obs-state">等待状态…</span></div>
+            </div>
+            <div class="row">
+              <label>能力位</label>
+              <div class="ctl"><span class="mono" id="obs-caps">等待状态…</span></div>
+            </div>
+            <div class="row">
+              <label></label>
+              <div class="ctl">
+                <button type="button" class="btn primary" id="obs-toggle">切换观察开关</button>
+                <span class="hint" id="obs-result"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>代操作委托</h2>
+            <span class="hint">POST /agent/request · /agent/decide · /agent/cancel</span>
+          </div>
+          <div class="card-body">
+            <details class="desc">
+              <summary>发起委托先进入确认卡片；允许后才投递进 DSH 会话，由内置 CUA 执行</summary>
+              <div class="desc-body">
+                <span class="mono">POST /agent/request</span> 创建待确认请求（敏感任务 / 无 CUA / 无会话直接拒绝）；
+                <span class="mono">POST /agent/decide</span> 提交 <span class="mono">once</span> /
+                <span class="mono">task</span> / <span class="mono">reject</span>；
+                <span class="mono">POST /agent/cancel</span> 取消待确认或执行中的委托。
+                当前状态从 <span class="mono">/state</span> 的
+                <span class="mono">sections.agent</span> 读取。
+              </div>
+            </details>
+            <div class="row">
+              <label for="ag-text">任务</label>
+              <div class="ctl">
+                <input id="ag-text" class="grow" type="text" maxlength="400" placeholder="例如：帮我把记事本里写好的内容保存一下">
+              </div>
+            </div>
+            <div class="row">
+              <label for="ag-session">会话 id（可选）</label>
+              <div class="ctl">
+                <input id="ag-session" type="text" placeholder="留空 = 最近一个 DSH 会话">
+              </div>
+            </div>
+            <div class="row">
+              <label></label>
+              <div class="ctl">
+                <button type="button" class="btn primary" id="ag-request">发起委托</button>
+                <button type="button" class="btn" id="ag-once">允许这一次</button>
+                <button type="button" class="btn" id="ag-task">允许本任务</button>
+                <button type="button" class="btn" id="ag-reject">拒绝</button>
+                <button type="button" class="btn danger" id="ag-cancel">取消 / 急停</button>
+                <span class="hint" id="ag-result"></span>
+              </div>
+            </div>
+            <pre class="code" id="ag-state">等待状态…</pre>
           </div>
         </div>
       </section>
@@ -3323,7 +3409,7 @@
     // 视图切换
     // ═══════════════════════════════════════════════════════════════
 
-    const TITLES = { overview: "桌宠总览", action: "动作", menu: "其他", state: "实时状态", chat: "对话", voice: "语音", settings: "设置" };
+    const TITLES = { overview: "桌宠总览", action: "动作", menu: "其他", observe: "观察与代操作", state: "实时状态", chat: "对话", voice: "语音", settings: "设置" };
 
     async function showView(v) {
       document.querySelectorAll(".nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
@@ -3333,6 +3419,7 @@
         v === "overview" ? "这些数据来自宿主每秒发布的状态" :
         v === "action" ? "以“外部插件”身份让桌宠做事——每个动作都会真的发出去" :
         v === "menu" ? "外部写入工作状态的两种测试；下方保留原有第三方菜单演示" :
+        v === "observe" ? "观察开关与代操作委托；状态都从 /state 读取" :
         v === "state" ? "宿主每秒发布的每个状态位（叶子），以及原始 JSON" :
         v === "chat" ? "回复会同时出现在桌宠气泡里" :
         v === "voice" ? "真实调用宿主语音接口；失败以 200 + reason 返回" :
@@ -4791,6 +4878,97 @@
       const r = await api("DELETE", "/work-status");
       $("ws-flow-status").textContent = r.status === 204 ? "已清空" : "清空失败：" + wsErr(r);
       await poll();
+    });
+
+    // ═══════════════════════════════════════════════════════════════
+    // 观察与代操作委托
+    // ═══════════════════════════════════════════════════════════════
+
+    let agRequestId = "";
+    const agBusyText = (r) => {
+      const b = r.body || {};
+      if (r.status === 200 && b.ok) return "成功";
+      return "失败：" + (b.message || b.error || ("HTTP " + r.status));
+    };
+
+    function renderObservePanels() {
+      const s = S.lastState && S.lastState.sections ? S.lastState.sections : {};
+      const ob = s.observe && s.observe.data;
+      const caps = s.capabilities && s.capabilities.data;
+      $("obs-state").textContent = ob
+        ? "enabled=" + ob.enabled + " · active=" + ob.active + " · scene=" + ob.scene +
+          " · screen=" + (ob.signals ? ob.signals.screen : "?") +
+          " · vision=" + (ob.vision ? ob.vision.intervalMinutes + "min" : "?")
+        : "（尚未写入 sections.observe）";
+      $("obs-caps").textContent = caps
+        ? "desktopHelper=" + caps.desktopHelper + " · observeSignals=" + caps.observeSignals + " · cua=" + caps.cua
+        : "（尚未写入 sections.capabilities）";
+      const ag = s.agent && s.agent.data;
+      $("ag-state").textContent = ag
+        ? JSON.stringify(
+            {
+              available: ag.available,
+              unavailableReason: ag.unavailableReason,
+              phase: ag.phase,
+              requestId: ag.requestId,
+              task: ag.task,
+              progress: ag.progress,
+              last: ag.last,
+            },
+            null,
+            2,
+          )
+        : "（尚未写入 sections.agent）";
+      if (ag && typeof ag.requestId === "string" && ag.requestId) agRequestId = ag.requestId;
+    }
+    setInterval(renderObservePanels, 1000);
+
+    $("obs-toggle").addEventListener("click", async () => {
+      $("obs-result").textContent = "请求中…";
+      const r = await POST("/observe/toggle", { body: {} });
+      const ok = r.status === 200 && r.body && r.body.ok;
+      $("obs-result").textContent = ok
+        ? "已切换为 enabled=" + r.body.enabled
+        : "失败：" + ((r.body && r.body.message) || r.error || ("HTTP " + r.status));
+      await poll();
+      renderObservePanels();
+    });
+
+    $("ag-request").addEventListener("click", async () => {
+      const text = $("ag-text").value.trim();
+      if (!text) { $("ag-result").textContent = "先填写任务"; return; }
+      const body = { text };
+      const sid = $("ag-session").value.trim();
+      if (sid) body.sessionId = sid;
+      $("ag-result").textContent = "提交中…";
+      const r = await POST("/agent/request", { body });
+      if (r.status === 200 && r.body && r.body.ok) {
+        agRequestId = r.body.requestId || "";
+        $("ag-result").textContent = "已创建 · phase=" + r.body.phase + " · id=" + agRequestId;
+      } else {
+        $("ag-result").textContent = agBusyText(r);
+      }
+      await poll();
+      renderObservePanels();
+    });
+
+    const agDecide = async (decision) => {
+      if (!agRequestId) { $("ag-result").textContent = "没有待确认的 requestId"; return; }
+      $("ag-result").textContent = "提交中…";
+      const r = await POST("/agent/decide", { body: { requestId: agRequestId, decision } });
+      $("ag-result").textContent = r.status === 200 && r.body && r.body.ok ? "已提交：" + decision : agBusyText(r);
+      await poll();
+      renderObservePanels();
+    };
+    $("ag-once").addEventListener("click", () => void agDecide("once"));
+    $("ag-task").addEventListener("click", () => void agDecide("task"));
+    $("ag-reject").addEventListener("click", () => void agDecide("reject"));
+    $("ag-cancel").addEventListener("click", async () => {
+      $("ag-result").textContent = "取消中…";
+      const r = await POST("/agent/cancel", { body: {} });
+      $("ag-result").textContent = r.status === 200 && r.body && r.body.ok ? "已取消" : agBusyText(r);
+      await poll();
+      renderObservePanels();
     });
 
     // ═══════════════════════════════════════════════════════════════

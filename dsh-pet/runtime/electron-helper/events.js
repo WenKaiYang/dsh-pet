@@ -479,7 +479,65 @@ function applyObserveLeaf(leaf) {
   const data = leaf && leaf.data && typeof leaf.data === 'object' ? leaf.data : null;
   const signals = data && data.signals && typeof data.signals === 'object' ? data.signals : null;
   const screenOn = signals ? signals.screen === true : false;
-  for (const s of sprites) s.observeScreenEnabled = screenOn;
+  const enabled = data ? data.enabled === true : false;
+  const active = data ? data.active === true : false;
+  // 只让第一个桌面窗口挂标识与做周期视觉理解：多只宠物时不重复显示 / 重复截屏。
+  const primary = CONFIG.petIndex === 0;
+  for (const s of sprites) {
+    s.observeScreenEnabled = screenOn;
+    if (!s.observeBadge) continue;
+    s.observeBadge.style.display = enabled && primary ? '' : 'none';
+    s.observeBadge.dataset.active = active ? '1' : '0';
+  }
+  const rawInterval =
+    data && data.vision && typeof data.vision.intervalMinutes === 'number' ? data.vision.intervalMinutes : 0;
+  const intervalMinutes = Number.isFinite(rawInterval) && rawInterval > 0 ? rawInterval : 0;
+  const nextOn = enabled && screenOn && intervalMinutes > 0 && primary;
+  if (observeVision.on !== nextOn || observeVision.intervalMinutes !== intervalMinutes) {
+    observeVision = { on: nextOn, intervalMinutes };
+    scheduleObserveVision();
+  }
+}
+
+/** 周期视觉理解状态（进程内单份；由 /state 的 observe 叶子驱动）。 */
+let observeVision = { on: false, intervalMinutes: 0 };
+/** 周期视觉理解的定时器句柄。 */
+let observeVisionTimer = null;
+
+/** 清掉并重排周期视觉理解的计时；关闭 / 停用 / 非首个窗口时不挂计时。 */
+function scheduleObserveVision() {
+  if (observeVisionTimer !== null) {
+    window.clearTimeout(observeVisionTimer);
+    observeVisionTimer = null;
+  }
+  if (!observeVision.on) return;
+  observeVisionTimer = window.setTimeout(() => {
+    observeVisionTimer = null;
+    void runObserveVisionOnce().finally(() => scheduleObserveVision());
+  }, observeVision.intervalMinutes * 60_000);
+}
+
+/**
+ * 周期分析一次屏幕：截一帧交宿主 /observe/analyze?periodic=1。
+ * 是否允许由宿主频率闸门裁定（intervalMinutes / maxPerHour）；任何失败只记一行，不打断轮询。
+ */
+async function runObserveVisionOnce() {
+  if (!observeVision.on) return;
+  const s = sprites[0];
+  if (!s || typeof s.captureEncoded !== 'function') return;
+  try {
+    const encoded = await s.captureEncoded();
+    const result = await S.postObserveAnalyze(
+      BASE,
+      s.pet.id,
+      'desktop',
+      { mediaType: encoded.mediaType, data: encoded.base64 },
+      { periodic: true },
+    );
+    if (!result.ok) console.info('[dsh-pet] 周期视觉理解跳过：' + result.message);
+  } catch (error) {
+    console.warn('[dsh-pet] 周期视觉理解失败：', error && error.message ? error.message : error);
+  }
 }
 
 /** 跑一拍 /state。返回 true = 按长轮询命中（宿主支持长轮询，可以立刻再请求）。 */

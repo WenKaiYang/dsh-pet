@@ -27,6 +27,8 @@ import {
   takeChanged,
 } from '../../shared/state.ts';
 import { fontStackOf } from '../../shared/fonts.ts';
+import { postAction } from '../../shared/state.ts';
+import { readObserveState, type ObserveStateView } from '../../shared/observe.ts';
 import type { Pet } from '../../shared/types.ts';
 import type { BalanceState } from '../../shared/balance/index.ts';
 import type {
@@ -109,6 +111,8 @@ export function createPetMulti(
     // 工作状态：容器统一轮询 sections.workStatus，快照与 tick 驱动各宠物播档位动画。
     const [workStatus, setWorkStatus] = useState<WorkStatusSnapshot | null>(null);
     const [workStatusTick, setWorkStatusTick] = useState(0);
+    // 桌面观察状态：开启时在页面左下角挂一个常驻「观察中」标识（点击即暂停）。
+    const [observe, setObserve] = useState<ObserveStateView | null>(null);
     // 说话：容器把 pets.<id>.say 按宠物分发给对应 PetCard。
 
     // 字体族写到 documentElement：对话窗与得分弹窗挂在 body 下，继承不到宠物根容器。
@@ -258,6 +262,9 @@ export function createPetMulti(
             menuItemsRef.current = readMenuItems(leaf.data, 'web');
             setMenuItems(menuItemsRef.current);
             return;
+          case 'observe':
+            setObserve(readObserveState(leaf.data));
+            return;
           case 'focusSession':
             // 桌面宠物点了会话气泡：宿主把意图写在这个叶子里，页面据此切会话。
             applyFocusSession(leaf.data);
@@ -333,6 +340,8 @@ export function createPetMulti(
           // 菜单项是当前状态而不是事件，首拉也必须装上，否则刷新后第三方菜单会一直为空。
           menuItemsRef.current = readMenuItems(s.sections.menu?.data, 'web');
           setMenuItems(menuItemsRef.current);
+          // 观察状态同样是当前状态：开启中时刷新页面要立刻显示标识。
+          setObserve(readObserveState(s.sections.observe?.data));
           // 睡觉同样是状态而不是事件：刷新页面时宿主仍记着它在睡，首拉必须补一次；
           // 否则页面显示醒着，而宿主对「已在睡」不回写叶子，只能等宿主重启才恢复。
           for (const [petId, entry] of Object.entries(s.pets)) {
@@ -368,40 +377,59 @@ export function createPetMulti(
       };
     }, [ready]);
 
+    const observeBadge =
+      observe !== null && observe.enabled
+        ? h('button', {
+            key: '__dsh_pet_observe_badge__',
+            type: 'button',
+            className: 'dsh-pet-observe-badge',
+            'data-active': observe.active ? 'true' : 'false',
+            title: '点击暂停桌面观察',
+            'aria-label': '桌面观察中，点击暂停',
+            onClick: () => {
+              void postAction(ROUTE_PATH + '/observe/toggle');
+            },
+            children: '👀 观察中',
+          })
+        : null;
+
     return ready
-      ? visiblePets.map((p) => {
-          // 未启用工作状态联动：在分发处就断掉，下游（动画恢复、播完判定、气泡）不必各判一次。
-          const workOn = p.workStatusEnabled;
-          return h(Card, {
-            key: p.id,
-            cfg: p as RuntimePet,
-            balance,
-            balanceTick,
-            balanceNoticeTick,
-            balanceManual,
-            balancePetId,
-            // 环境是机器级一份：只有 petId 对得上的那只宠物收到，其余传 undefined 不弹气泡
-            env: env !== null && env.petId === p.id ? env : undefined,
-            envTick,
-            workStatus: workOn ? workStatus : null,
-            workStatusTick: workOn ? workStatusTick : 0,
-            onFocusSession: jumpToSession,
-            say: sayRef.current[p.id],
-            sayTick,
-            animCue: animCueRef.current[p.id],
-            animCueTick,
-            posCue: posCueRef.current[p.id],
-            posCueTick,
-            throwCue: throwCueRef.current[p.id],
-            throwCueTick,
-            lock: lockRef.current[p.id],
-            lockTick,
-            sleep: sleepRef.current[p.id],
-            sleepTick,
-            menuItemsRef,
-            arena: arenaRef,
-          });
-        })
+      ? [
+          ...visiblePets.map((p) => {
+            // 未启用工作状态联动：在分发处就断掉，下游（动画恢复、播完判定、气泡）不必各判一次。
+            const workOn = p.workStatusEnabled;
+            return h(Card, {
+              key: p.id,
+              cfg: p as RuntimePet,
+              balance,
+              balanceTick,
+              balanceNoticeTick,
+              balanceManual,
+              balancePetId,
+              // 环境是机器级一份：只有 petId 对得上的那只宠物收到，其余传 undefined 不弹气泡
+              env: env !== null && env.petId === p.id ? env : undefined,
+              envTick,
+              workStatus: workOn ? workStatus : null,
+              workStatusTick: workOn ? workStatusTick : 0,
+              onFocusSession: jumpToSession,
+              say: sayRef.current[p.id],
+              sayTick,
+              animCue: animCueRef.current[p.id],
+              animCueTick,
+              posCue: posCueRef.current[p.id],
+              posCueTick,
+              throwCue: throwCueRef.current[p.id],
+              throwCueTick,
+              lock: lockRef.current[p.id],
+              lockTick,
+              sleep: sleepRef.current[p.id],
+              sleepTick,
+              menuItemsRef,
+              arena: arenaRef,
+            });
+          }),
+          observeBadge,
+        ]
       : null;
   };
 }

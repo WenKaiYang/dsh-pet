@@ -32,6 +32,7 @@ export const de: Record<Key, string> = {
   'shortcut.hear': 'Spracheingabe',
   'shortcut.capture': 'Bildschirmfoto in den Chat',
   'shortcut.position': 'Position wählen',
+  'shortcut.observe': 'Desktop-Beobachtung pausieren / fortsetzen',
   shortcutCardTitle: 'Tastenkürzel',
   shortcutCardHint: 'Pet-Tastenkürzel und globale Tastenkürzel.',
   shortcutRowChat: 'Chat öffnen',
@@ -44,6 +45,7 @@ export const de: Record<Key, string> = {
   shortcutRowSleep: 'Schlafen / Aufwachen',
   shortcutRowPosition: 'Position wählen',
   shortcutRowDisplay: 'Anzeigeposition',
+  shortcutRowObserve: 'Desktop-Beobachtung',
   shortcutRowSidebar: 'Seitenleisten-Chat öffnen',
   shortcutGroupPet: 'Pet-Tastenkürzel',
   shortcutGroupPetHint:
@@ -341,5 +343,5 @@ export const de: Record<Key, string> = {
   agentAuditFile: 'Delegation audit log',
   observeVision: 'Vision (Look at my screen)',
   observeVisionHint:
-    'When enabled, right-click "Look at my screen" sends a screenshot to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
+    'When enabled, right-click "Look at my screen" captures on demand; on desktop a screenshot is also captured periodically at the configured interval while observation is on. Screenshots are sent only to the current chat model; failures fall back to rule-based scene without storing the screenshot.',
 };

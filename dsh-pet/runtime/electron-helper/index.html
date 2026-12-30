@@ -396,6 +396,23 @@
         height: 100%;
         background: #b4703c;
       }
+      /* 观察中常驻标识：仅第一个桌面窗口显示；纯展示不抢命中（整窗穿透）。 */
+      .pet-observe-badge {
+        position: absolute;
+        left: calc(var(--pet-size, 462px) * 0.02);
+        top: calc(var(--pet-size, 462px) * 0.02);
+        z-index: 4;
+        pointer-events: none;
+        padding: calc(var(--pet-size, 462px) * 0.012) calc(var(--pet-size, 462px) * 0.028);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.82);
+        color: #3a3a3a;
+        font-size: max(11px, calc(var(--pet-size, 462px) * 0.028));
+        line-height: 1.4;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        opacity: 0.8;
+        white-space: nowrap;
+      }
       /* 配置错误提示（大声报错，不做静默兜底）：配置缺失/非法时显示，每 5s 自动重试 */
       .pet-error {
         position: fixed;

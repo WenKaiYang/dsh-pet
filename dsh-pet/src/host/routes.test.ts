@@ -944,6 +944,24 @@ describe('对外 Cordis 服务 —— 第三方注册余额查询', () => {
   });
 });
 
+describe('对外 Cordis 服务 —— 观察与代操作只读快照', () => {
+  test('observe 挂 state / capabilities，agent 挂 state；只读不提供控制方法', () => {
+    const value = provided.get('petApi7340') as {
+      observe?: { state?: () => unknown; capabilities?: () => unknown };
+      agent?: { state?: () => unknown };
+    };
+    assert.ok(value.observe, 'apply() 必须挂出 petApi7340.observe');
+    assert.ok(value.agent, 'apply() 必须挂出 petApi7340.agent');
+    assert.equal(typeof value.observe.state, 'function');
+    assert.equal(typeof value.observe.capabilities, 'function');
+    assert.equal(typeof value.agent.state, 'function');
+    assert.deepEqual(Object.keys(value.observe).sort(), ['capabilities', 'state']);
+    assert.deepEqual(Object.keys(value.agent).sort(), ['state']);
+    const caps = value.observe?.capabilities?.() as { cua?: unknown } | null;
+    assert.equal(typeof caps?.cua, 'boolean', '能力位在启动时已写入');
+  });
+});
+
 describe('对外 Cordis 服务 —— 第三方注册记忆', () => {
   interface MemoryApi {
     register: (def: { id: string; name: string; recall?: () => undefined }) => () => void;

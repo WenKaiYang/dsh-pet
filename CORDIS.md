@@ -72,7 +72,7 @@ ctx.get('petApi7340').progress('main');
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `counter` | number | 整份状态的版本号；任意叶子被写入都递增 |
-| `sections` | `Record<SectionName, StateLeaf>` | 全局段：`balance` / `workStatus` / `notify` / `config` / `menu` |
+| `sections` | `Record<SectionName, StateLeaf>` | 全局段：`balance` / `workStatus` / `notify` / `config` / `menu` / `observe` / `capabilities` / `agent` 等 |
 | `pets` | `Record<petId, Record<PetLeafName, StateLeaf>>` | 每只宠物的叶子：`say` / `anim` / `position` / `throw` / `lock` |
 
 每个叶子都是 `{ counter, data }`：`counter` 变了就说明这一项变过，`data` 是它当前的值（`null` = 还没写过）。
@@ -121,7 +121,7 @@ if (res.ok) {
 
 ## 宿主半侧（宿主插件进程内）
 
-入口返回 `{ balance, voice }`。
+入口返回 `{ balance, voice, speech, memory, observe, agent }`。
 
 ### balance.register
 
@@ -517,4 +517,65 @@ export function apply(ctx) {
     }),
   );
 }
+```
+
+### observe.state
+
+读桌面观察的当前状态快照（只读；与 `GET /state` 的 `sections.observe.data` 同形）。控制仍走 HTTP
+`POST /observe/toggle` 或 `PUT /config`，这里不提供写方法。
+
+**参数**：无。
+
+**返回**：`{ enabled, active, scene, since, signals, vision } | null`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `enabled` | boolean | 总开关（来自配置） |
+| `active` | boolean | 已启用且最近有 helper 信号上报 |
+| `scene` | string | `idle` / `focus` / `meeting` / `distraction` / `away` |
+| `since` | number | 当前场景开始时刻（ms） |
+| `signals` | object | `{ window, idle, screen }` 采集信号开关 |
+| `vision` | object | `{ intervalMinutes }` 视觉理解周期分析间隔 |
+
+还没写过（观察从未开启且未刷新）时返回 `null`。
+
+```js
+ctx.get('petApi7340').observe.state();
+// { enabled: true, active: true, scene: 'focus', since: 1755000000000, signals: { window: true, idle: true, screen: false }, vision: { intervalMinutes: 5 } }
+```
+
+### observe.capabilities
+
+读宿主能力位（与 `sections.capabilities.data` 同形）。
+
+**参数**：无。
+
+**返回**：`{ desktopHelper, observeSignals, cua } | null`
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `desktopHelper` | boolean | 当前宿主形态带桌面 helper |
+| `observeSignals` | boolean | helper 能回报观察信号（前台窗口 / 空闲） |
+| `cua` | boolean | DSH 内置 Computer Use 可用 |
+
+```js
+ctx.get('petApi7340').observe.capabilities();
+// { desktopHelper: true, observeSignals: true, cua: true }
+```
+
+### agent.state
+
+读代操作委托的当前快照（只读；与 `sections.agent.data` 同形）。发起 / 确认 / 取消仍走 HTTP
+`POST /agent/request`、`POST /agent/decide`、`POST /agent/cancel`。
+
+**参数**：无。
+
+**返回**：`{ available, unavailableReason, phase, requestId, task, deadlineAt, progress, last } | null`
+
+`phase` 为 `idle` / `confirming` / `running`；`task` 只在确认 / 执行期间保留；`progress` 只含动作类型、
+应用名与脱敏短语（不含输入文本）；`last` 是最近一次终态结果。
+
+```js
+ctx.get('petApi7340').agent.state();
+// { available: true, unavailableReason: '', phase: 'idle', requestId: null, task: '', deadlineAt: null, progress: null, last: { result: 'done', reason: 'completed', at: 1755000000000 } }
 ```

@@ -32,6 +32,7 @@ export const zh = {
   'shortcut.hear': '语音输入',
   'shortcut.capture': '截图到对话',
   'shortcut.position': '指定位置',
+  'shortcut.observe': '暂停 / 恢复桌面观察',
   shortcutCardTitle: '快捷键',
   shortcutCardHint: '桌宠快捷键与全局快捷键。',
   shortcutRowChat: '打开对话',
@@ -44,6 +45,7 @@ export const zh = {
   shortcutRowSleep: '睡觉 / 起来',
   shortcutRowPosition: '指定位置',
   shortcutRowDisplay: '显示位置',
+  shortcutRowObserve: '观察桌面',
   shortcutRowSidebar: '打开侧栏对话',
   shortcutGroupPet: '桌宠快捷键',
   shortcutGroupPetHint: '鼠标停在网页端宠物上生效；桌面端需先点击宠物。',
@@ -317,7 +319,7 @@ export const zh = {
   agentAuditFile: '代操作审计日志',
   observeVision: '视觉理解（看看我在干嘛）',
   observeVisionHint:
-    '开启后右键「看看我在干嘛」会把当前屏幕截图发送给当前对话模型（DSH 当前模型）；模型失败或超时会回落纯规则判断，不保存截图。',
+    '开启后右键「看看我在干嘛」按需截屏，桌面端还会在观察开启期间按视觉理解周期（默认 5 分钟）低频自动截屏。截图只发给当前对话模型（DSH 当前模型）；模型失败或超时会回落纯规则判断，不保存截图。',
 };
 
 /** 文案键；zh 的键集即全集。 */

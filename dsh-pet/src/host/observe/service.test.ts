@@ -53,6 +53,7 @@ describe('observe/service —— 信号 → 状态与宠物动作', () => {
       assert.equal(data.active, true);
       assert.equal(data.scene, 'focus');
       assert.deepEqual(data.signals, { window: true, idle: true, screen: false });
+      assert.deepEqual(data.vision, { intervalMinutes: 5 }, '视觉理解周期随观察状态下发');
       const raw = JSON.stringify(env.state.read());
       assert.equal(raw.includes('secret-project'), false, '窗口标题不得进 /state');
       assert.equal(raw.includes('Code'), false, '进程名不得进 /state');
@@ -100,6 +101,22 @@ describe('observe/service —— 信号 → 状态与宠物动作', () => {
       assert.equal(animName(), undefined);
       svc.onSignal({ app: 'Code.exe', idleSeconds: 1, locked: false });
       assert.equal(animName(), '写代码', '解除让路后专注场景切换应恢复动画');
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  test('视觉理解周期改配置后随 refresh 反映到 observe 状态', () => {
+    const env = makeEnv();
+    try {
+      const svc = createObserveService({ configPaths: env.paths, state: env.state, lock, sleep, log: logger });
+      writeObserve(env.paths, {
+        ...OBSERVE_DEFAULTS,
+        enabled: true,
+        vision: { ...OBSERVE_DEFAULTS.vision, intervalMinutes: 12 },
+      });
+      svc.refresh();
+      assert.deepEqual(sectionData(env.state, 'observe')?.vision, { intervalMinutes: 12 });
     } finally {
       env.cleanup();
     }

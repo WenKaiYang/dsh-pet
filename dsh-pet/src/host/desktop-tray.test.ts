@@ -34,6 +34,7 @@ function harness(options: {
   isBridge?: boolean;
   canQuit?: boolean;
   pets?: Array<Record<string, unknown>>;
+  observeEnabled?: boolean;
 }) {
   const requests: string[] = [];
   const bodies: string[] = [];
@@ -61,7 +62,12 @@ function harness(options: {
       requests.push(method + ' ' + url);
       if (body !== undefined) bodies.push(body);
       if (url.endsWith('/config')) {
-        return { status: 200, body: JSON.stringify({ main: { pets: options.pets ?? [] } }) };
+        return {
+          status: 200,
+          body: JSON.stringify({
+            main: { pets: options.pets ?? [], observe: { enabled: options.observeEnabled === true } },
+          }),
+        };
       }
       if (url.endsWith('/quit')) {
         return { status: 200, body: JSON.stringify({ canQuit: options.canQuit === true }) };
@@ -97,11 +103,25 @@ describe('createTray —— 勾选与点击', () => {
       ],
     });
     await tray.start();
-    const items = lastMenu(menus).filter((item) => item.type === 'checkbox');
+    const items = lastMenu(menus).filter((item) => item.type === 'checkbox' && item.label !== '观察桌面');
     assert.deepEqual(
       items.map((item) => item.checked),
       [true, false, true],
     );
+  });
+
+  test('观察桌面：勾选来自配置，点一下走 /observe/toggle', async () => {
+    const { tray, menus, requests } = harness({
+      pets: [{ label: 'a', id: 'a', display: 'both' }],
+      observeEnabled: true,
+    });
+    await tray.start();
+    const item = lastMenu(menus).find((entry) => entry.label === '观察桌面');
+    assert.equal(item?.type, 'checkbox');
+    assert.equal(item?.checked, true);
+    assert.ok(item?.click, '观察桌面项应可点击');
+    item.click();
+    assert.ok(requests.includes('POST /dsh-pet-7340/observe/toggle'), '点击应翻转观察总开关');
   });
 
   test('点一下写回相反的一档：both→web，web→both，desktop→none，none→desktop', async () => {
@@ -114,7 +134,7 @@ describe('createTray —— 勾选与点击', () => {
     for (const [from, to] of cases) {
       const { tray, menus, requests, bodies } = harness({ pets: [{ label: 'a', id: 'a', display: from }] });
       await tray.start();
-      const item = lastMenu(menus).find((entry) => entry.type === 'checkbox');
+      const item = lastMenu(menus).find((entry) => entry.type === 'checkbox' && entry.label !== '观察桌面');
       assert.ok(item?.click, '每只宠物都应有可点的开关项');
       item.click();
       assert.ok(requests.includes('POST /dsh-pet-7340/pet-display'), `display=${from} 时应把新值写回宿主`);

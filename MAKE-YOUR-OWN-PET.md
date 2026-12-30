@@ -72,6 +72,44 @@ dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 
 > 中间产物（step01-04）由脚本生成、不入仓库；`video/` 源视频和脚本是成果、入库维护。
 
+## ③.5 👀 桌面观察 / CUA 叙事动画（pet pack 可选）
+
+内置宠物对 `animations.events.observe` 与 `animations.events.cua` 都配了现有动画作为回落；你自己的
+pet pack 可以在条目配置（`pet/<种类名>-config.json`）里用同结构覆盖，档位顺序固定，**不要插在中间**：
+
+```jsonc
+{
+  "animations": {
+    "events": {
+      // 索引：0 focus / 1 break / 2 lateNight / 3 meeting / 4 distraction / 5 away / 6 back
+      "observe": [
+        "你的专注陪同动画",
+        "你的伸懒腰动画",
+        "你的惊醒动画",
+        "你的礼仪动画",
+        "你的摸鱼动画",
+        "你的小憩动画",
+        "你的挥手动画"
+      ],
+      // 索引：0 think / 1 act / 2 type / 3 window / 4 wait / 5 done / 6 error
+      "cua": [
+        "你的思考动画",
+        "你的敲击动画",
+        "你的打字动画",
+        "你的窗口动画",
+        "你的等待动画",
+        "你的庆祝动画",
+        "你的出错动画"
+      ]
+    }
+  }
+}
+```
+
+每档也可以写成候选数组（如 `["动作A", "动作B"]`），触发时档内随机抽一个。缺项或名字为空时自动回落到
+内置回落名单（`OBSERVE_FALLBACK_ANIMS` / `CUA_FALLBACK_ANIMS`），所以只配其中几档也能用。
+新素材的提示词清单见 [`prompts/桌面观察与代操作动画清单.md`](prompts/桌面观察与代操作动画清单.md)。
+
 ## 🎯 发布（单一 webm 格式）
 
 插件只发布一个 npm 包、一个素材格式（webm）；`files` 收敛为固定清单（lib / src / assets/webm / runtime/electron-helper / assets/fonts / assets/pic / assets/config.jsonc / scripts/ensure-electron.mjs / cordis.patch.yml，见 `prepare.js`；浏览器与桌面模式共用，包体最小）：

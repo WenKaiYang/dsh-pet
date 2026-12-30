@@ -255,7 +255,16 @@ export function agentNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown 
     return h('div', { className: 'pet-chat-agent is-last', children: h('span', { children: lastText() }) });
   }
   if (!a.available && state.delegateMode) {
-    const key = a.unavailableReason === 'host-api-unavailable' ? 'agentUnavailableHost' : 'agentUnavailableCua';
+    const key =
+      a.unavailableReason === 'host-api-unavailable'
+        ? 'agentUnavailableHost'
+        : a.unavailableReason === 'local-model-unavailable'
+          ? 'agentUnavailableModel'
+          : a.unavailableReason === 'local-controller'
+            ? 'agentUnavailableController'
+            : a.unavailableReason === 'local-unavailable'
+              ? 'agentUnavailableLocal'
+              : 'agentUnavailableCua';
     return h('div', { className: 'pet-chat-agent is-unavailable', children: h('span', { children: t(key) }) });
   }
   return null;

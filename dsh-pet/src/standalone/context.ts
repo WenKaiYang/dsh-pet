@@ -9,6 +9,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { createLlmFacade, createOfflineLlm, type StandaloneModelService } from './llm-facade.ts';
+import { createStandaloneAttachments, type StandaloneAttachments } from './attachments.ts';
 
 /** 独立模式下余额路由报出的未登记服务商 id。 */
 export const STANDALONE_PROVIDER = 'standalone';
@@ -41,6 +42,8 @@ export interface StandaloneContextOptions {
   routes?: RegisteredRoute[];
   /** 可选的 AI 服务，缺失时模型能力明确不可用。 */
   ai?: StandaloneModelService;
+  /** 附件服务替身；缺省创建落临时目录的默认实现（测试可注入隔离目录）。 */
+  attachments?: StandaloneAttachments;
   /** 给地址附加访问凭据的包装。 */
   authenticatedUrl?: (baseUrl: string) => string;
   /**
@@ -143,6 +146,7 @@ export function createStandaloneContext(options: StandaloneContextOptions): Stan
 
   const portOf = (): number => (typeof options.port === 'function' ? options.port() : options.port);
   const webServer = createWebServer(routes, portOf);
+  const attachments = options.attachments ?? createStandaloneAttachments();
 
   const context: Record<string, unknown> = {
     effect: createEffectRunner(disposers, failures, logger),
@@ -153,6 +157,8 @@ export function createStandaloneContext(options: StandaloneContextOptions): Stan
     },
     logger,
     webServer,
+    // 独立模式没有宿主附件服务：图片存系统临时目录、按内容哈希寻址，供对话 / 观察 / 代操作共用。
+    attachments,
     connection: { authenticatedUrl: options.authenticatedUrl ?? ((baseUrl: string): string => baseUrl) },
     ...(ai
       ? {
@@ -173,7 +179,7 @@ export function createStandaloneContext(options: StandaloneContextOptions): Stan
         ai?.currentSelection() ?? { provider: STANDALONE_PROVIDER, model: '' },
     },
     credentials: { resolve: async (): Promise<undefined> => undefined },
-    llm: ai ? createLlmFacade(ai) : createOfflineLlm(),
+    llm: ai ? createLlmFacade(ai, (id) => attachments.read(id)) : createOfflineLlm(),
   };
 
   return {

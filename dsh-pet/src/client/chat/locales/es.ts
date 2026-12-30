@@ -66,6 +66,10 @@ export const es: Record<Key, string> = {
   agentStop: 'Stop (Esc)',
   agentUnavailableCua: 'Delegation is unavailable (DSH Computer Use is off)',
   agentUnavailableHost: 'Delegation is unavailable (host session API not found)',
+  agentUnavailableLocal: 'El control local en modo independiente solo está disponible en Windows',
+  agentUnavailableModel: 'Configura y activa un modelo en los ajustes de IA antes de usar la delegación independiente',
+  agentUnavailableController:
+    'La delegación no está disponible (no se pudo iniciar el componente de control local; es posible que lo bloquee el software de seguridad)',
   agentLastDone: 'Last task: completed',
   agentLastCancelled: 'Last task: cancelled',
   agentLastRejected: 'Last task: rejected',

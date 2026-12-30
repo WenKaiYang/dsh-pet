@@ -72,11 +72,47 @@ const { createPositionPicker } = require('./main/position-picker.js');
 const { createDisplaySync } = require('./main/displays.js');
 const { dshHomeDir, resolveUserDataDir } = require('./main/user-data.js');
 // 桌面观察采集：只在宿主注入 DSH_PET_OBSERVE=1 时运行（见 main/observe.js 文件头）
-const { parsePollMs, createObserveProbe } = require('./main/observe.js');
+const { OBSERVE_PREFIX, parsePollMs, createObserveProbe } = require('./main/observe.js');
 const { spawn: spawnChild, execFile: execFileChild } = require('node:child_process');
 const fsNative = require('node:fs');
 /** 桌面观察采集句柄（DSH_PET_OBSERVE=1 时在 ready 后创建） */
 let observeProbe = null;
+
+/**
+ * 启停观察采集：宿主经环境变量注入初始值；同进程应用模式可在运行期调用 setObserve 重配。
+ * 同进程时信号直接交宿主回调（__dshPetObserveSink），否则按协议行写 stdout。
+ */
+function startObserveProbe(enabled, pollMs) {
+  if (observeProbe) {
+    observeProbe.stop();
+    observeProbe = null;
+  }
+  if (!enabled) return;
+  observeProbe = createObserveProbe({
+    enabled: true,
+    pollMs,
+    powerMonitor,
+    write: (line) => {
+      const sink = globalThis.__dshPetObserveSink;
+      if (typeof sink === 'function' && line.startsWith(OBSERVE_PREFIX)) {
+        try {
+          sink(JSON.parse(line.slice(OBSERVE_PREFIX.length)));
+          return;
+        } catch {
+          /* 形状错误由宿主侧忽略；同进程下不重复写 stdout */
+          return;
+        }
+      }
+      process.stdout.write(line);
+    },
+    spawn: spawnChild,
+    execFile: execFileChild,
+    readFile: fsNative.readFile,
+    platform: process.platform,
+    logger: console,
+  });
+  observeProbe.start();
+}
 
 /** Linux 指针提供者：仅在 Linux 创建；查询失败时 get() 返回 null（调用方回退 Electron 原生 API） */
 const linuxPointer = process.platform === 'linux' ? createLinuxPointer() : null;
@@ -303,6 +339,9 @@ if (process.env.DSH_PET_IN_PROCESS === '1') {
     petWindows.create();
     await tray.refresh();
   };
+  globalThis.__dshPetSetObserve = (enabled, pollMs) => {
+    startObserveProbe(enabled === true, parsePollMs(pollMs));
+  };
 }
 
 app.whenReady().then(() => {
@@ -348,18 +387,7 @@ app.whenReady().then(() => {
   petWindows.create();
 
   // 桌面观察采集（默认关闭）：开关与间隔由宿主经环境变量注入，配置变更随 helper 重载生效。
-  observeProbe = createObserveProbe({
-    enabled: process.env.DSH_PET_OBSERVE === '1',
-    pollMs: parsePollMs(process.env.DSH_PET_OBSERVE_POLL_MS),
-    powerMonitor,
-    write: (line) => process.stdout.write(line),
-    spawn: spawnChild,
-    execFile: execFileChild,
-    readFile: fsNative.readFile,
-    platform: process.platform,
-    logger: console,
-  });
-  observeProbe.start();
+  startObserveProbe(process.env.DSH_PET_OBSERVE === '1', parsePollMs(process.env.DSH_PET_OBSERVE_POLL_MS));
 
   // 合盖/唤醒是任务栏按钮重建最集中的时刻：resume / unlock-screen 后把每只宠物重新摘一次。
   // powerMonitor 只能在 ready 之后使用，所以挂在这里而不是模块顶层。

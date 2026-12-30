@@ -66,6 +66,10 @@ export const ja: Record<Key, string> = {
   agentStop: 'Stop (Esc)',
   agentUnavailableCua: 'Delegation is unavailable (DSH Computer Use is off)',
   agentUnavailableHost: 'Delegation is unavailable (host session API not found)',
+  agentUnavailableLocal: 'スタンドアロンモードのローカル操作は Windows のみ対応です',
+  agentUnavailableModel: 'スタンドアロンの代行操作を使う前に、AI 設定でモデルを設定して有効にしてください',
+  agentUnavailableController:
+    '代行操作は利用できません（ローカル操作コンポーネントを起動できませんでした。セキュリティソフトにブロックされている可能性があります）',
   agentLastDone: 'Last task: completed',
   agentLastCancelled: 'Last task: cancelled',
   agentLastRejected: 'Last task: rejected',

@@ -15,6 +15,7 @@ import { localDataDir } from '../host/dsh-home.ts';
 import { shouldForceXWayland } from '../host/helper/electron.ts';
 import { dshHomeDir } from '../host/helper-process.ts';
 import { apply } from '../host/index.ts';
+import { observeConfigOf } from '../host/observe/config.ts';
 import { DATA_DIR_ENV, LOCAL_DATA_DIR_ENV, resolveStartupDataDir } from '../host/pet-data-location.ts';
 import { createFileLogger, defaultLog, setDefaultLogger } from '../host/log-file.ts';
 import { readDesktopAlwaysOnTop, readDesktopShowInTaskbar } from '../host/plugin/desktop/pets.ts';
@@ -198,6 +199,15 @@ async function boot(): Promise<void> {
   process.env.DSH_PET_SHOW_IN_TASKBAR = readDesktopShowInTaskbar(configPathsFor(packageRoot, dshHomeDir(), dataRoot))
     ? '1'
     : '0';
+  // helper 读它决定是否启动桌面观察采集；运行期改配置经 desktop-sync 的 setObserve 钩子更新
+  try {
+    const observeCfg = observeConfigOf(readAllConfig(configPathsFor(packageRoot, dshHomeDir(), dataRoot)).main);
+    process.env.DSH_PET_OBSERVE = observeCfg.enabled ? '1' : '0';
+    process.env.DSH_PET_OBSERVE_POLL_MS = String(observeCfg.pollMs);
+  } catch {
+    process.env.DSH_PET_OBSERVE = '0';
+    process.env.DSH_PET_OBSERVE_POLL_MS = '1500';
+  }
 
   // 同进程跑 Helper：建窗、托盘、IPC、碰撞都在它内部完成（CJS，需要 require）。
   // 渲染端日志必须转出来——打包后的应用没有控制台，渲染端报错只会表现成「窗口透明」。

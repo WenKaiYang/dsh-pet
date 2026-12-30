@@ -42,4 +42,44 @@ describe('createDesktopSync —— 进程内重建的环境变量', () => {
       else hookHost.__dshPetRebuildUi = originalHook;
     }
   });
+
+  test('观察采集配置在进程内重建时同步到环境变量与 setObserve 钩子', async () => {
+    const originalEnv = { ...process.env };
+    const hookHost = globalThis as {
+      __dshPetRebuildUi?: () => Promise<void>;
+      __dshPetSetObserve?: (enabled: boolean, pollMs: number) => void;
+    };
+    const originalHook = hookHost.__dshPetRebuildUi;
+    const originalSetObserve = hookHost.__dshPetSetObserve;
+    const calls: Array<[boolean, number]> = [];
+    const observed: { observe?: string; poll?: string } = {};
+    process.env.DSH_PET_IN_PROCESS = '1';
+    hookHost.__dshPetSetObserve = (enabled, pollMs) => calls.push([enabled, pollMs]);
+    hookHost.__dshPetRebuildUi = async () => {
+      observed.observe = process.env.DSH_PET_OBSERVE;
+      observed.poll = process.env.DSH_PET_OBSERVE_POLL_MS;
+    };
+    try {
+      const sync = createDesktopSync({
+        log: { warn: () => {} } as never,
+        logDesktopDecision: () => {},
+        desktopPetList: () => [],
+        getAlwaysOnTop: () => true,
+        getShowInTaskbar: () => false,
+        getObserveLaunch: () => ({ enabled: true, pollMs: 2500 }),
+        startHelper: () => {},
+        stopHelperAndWait: async () => {},
+      });
+      await sync.requestRestart();
+      assert.equal(observed.observe, '1');
+      assert.equal(observed.poll, '2500');
+      assert.deepEqual(calls, [[true, 2500]]);
+    } finally {
+      process.env = originalEnv;
+      if (originalHook === undefined) delete hookHost.__dshPetRebuildUi;
+      else hookHost.__dshPetRebuildUi = originalHook;
+      if (originalSetObserve === undefined) delete hookHost.__dshPetSetObserve;
+      else hookHost.__dshPetSetObserve = originalSetObserve;
+    }
+  });
 });

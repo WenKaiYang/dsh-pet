@@ -40,13 +40,70 @@ export interface LlmFacade {
   stream(request: unknown): AsyncIterable<unknown>;
 }
 
-/** 有 AI 服务：直接转调，不做任何转换。 */
-export function createLlmFacade(ai: StandaloneModelService): LlmFacade {
+/** 把 DSH 图片附件引用还原成传输层可直接发送的 base64 数据。 */
+export interface StandaloneImageResolver {
+  (attachmentId: string): { mediaType: string; data: string } | undefined;
+}
+
+/** DSH 消息里的图片块 → 传输层图片块；没有图片块时原样返回，保持纯文本路径不变。 */
+function prepareContent(content: unknown, resolveImage: StandaloneImageResolver): unknown {
+  if (!Array.isArray(content)) return content;
+  let hasImage = false;
+  const parts: unknown[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const b = block as Record<string, unknown>;
+    if (b.type === 'text' && typeof b.text === 'string') {
+      parts.push({ type: 'text', text: b.text });
+      continue;
+    }
+    if (b.type === 'image') {
+      const attachment = b.attachment as Record<string, unknown> | undefined;
+      const id = typeof attachment?.attachmentId === 'string' ? attachment.attachmentId : '';
+      const resolved = id === '' ? undefined : resolveImage(id);
+      if (resolved === undefined) throw new Error('Standalone AI image attachment not found.');
+      hasImage = true;
+      parts.push({ type: 'image', mediaType: resolved.mediaType, data: resolved.data });
+    }
+  }
+  return hasImage ? parts : content;
+}
+
+/**
+ * 把宿主风格的请求转成独立传输层可识别的消息：图片附件引用展开成 base64 图片块。
+ *
+ * @param request - DSH llm.stream 的请求对象。
+ * @param resolveImage - 按附件 id 取图；取不到时抛错，由上层按生成失败回落。
+ * @returns 新请求对象；没有任何图片块时原样返回。
+ */
+export function prepareLlmRequest(request: unknown, resolveImage: StandaloneImageResolver): unknown {
+  if (!request || typeof request !== 'object') return request;
+  const r = request as Record<string, unknown>;
+  if (!Array.isArray(r.messages)) return request;
+  let changed = false;
+  const messages = r.messages.map((message) => {
+    if (!message || typeof message !== 'object') return message;
+    const m = message as Record<string, unknown>;
+    const content = prepareContent(m.content, resolveImage);
+    if (content !== m.content) changed = true;
+    return content === m.content ? m : { ...m, content };
+  });
+  if (!changed) return request;
+  return { ...r, messages };
+}
+
+/** 有 AI 服务：直接转调；提供了图片解析器时把 DSH 图片附件引用展开成传输层图片块。 */
+export function createLlmFacade(ai: StandaloneModelService, resolveImage?: StandaloneImageResolver): LlmFacade {
   return {
     listProviders: () => ai.listProviders(),
     listModels: (provider) => ai.listModels(provider),
     resolveModelInfo: (provider, model, signal) => ai.resolveModelInfo(provider, model, signal),
-    stream: (request) => ai.stream(request),
+    stream: (request) => {
+      if (resolveImage === undefined) return ai.stream(request);
+      return (async function* () {
+        yield* ai.stream(prepareLlmRequest(request, resolveImage));
+      })();
+    },
   };
 }
 

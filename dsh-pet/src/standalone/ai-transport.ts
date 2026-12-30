@@ -14,10 +14,24 @@ import { BUILTIN_SERVICES, sameEndpoint } from './services.ts';
 
 /** fetch 的形状，便于测试替换。 */
 export type AiFetch = typeof globalThis.fetch;
-/** 一条纯文本消息。 */
+/** 文本内容块。 */
+export interface AiTextPart {
+  type: 'text';
+  text: string;
+}
+/** 图片内容块（base64，不含 data URL 前缀）。 */
+export interface AiImagePart {
+  type: 'image';
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: string;
+}
+/** 多模态消息内容块。 */
+export type AiContentPart = AiTextPart | AiImagePart;
+
+/** 一条消息：纯文本（字符串）或多模态内容块数组。 */
 export interface AiTextMessage {
   role: 'user' | 'assistant';
-  content: string;
+  content: string | AiContentPart[];
 }
 /** 一次请求的系统提示与消息序列。 */
 export interface AiRequest {
@@ -127,10 +141,20 @@ export async function* sdkTextStream(
   };
   if (settings.protocol === 'openai-compatible') {
     const client = new OpenAI({ ...shared, organization: null, project: null, webhookSecret: null });
-    const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+    const messages = [
       ...(request.system ? [{ role: 'system' as const, content: request.system }] : []),
-      ...request.messages,
-    ];
+      ...request.messages.map((message) => ({
+        role: message.role,
+        content:
+          typeof message.content === 'string'
+            ? message.content
+            : message.content.map((part) =>
+                part.type === 'text'
+                  ? { type: 'text' as const, text: part.text }
+                  : { type: 'image_url' as const, image_url: { url: `data:${part.mediaType};base64,${part.data}` } },
+              ),
+      })),
+    ] as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
     const stream = await client.chat.completions.create(
       { model: settings.model, messages, stream: true, max_tokens: settings.maxTokens, n: 1 },
       { signal },
@@ -150,7 +174,20 @@ export async function* sdkTextStream(
     model: settings.model,
     max_tokens: settings.maxTokens,
     system: request.system,
-    messages: request.messages,
+    messages: request.messages.map((message) => ({
+      role: message.role,
+      content:
+        typeof message.content === 'string'
+          ? message.content
+          : message.content.map((part) =>
+              part.type === 'text'
+                ? { type: 'text' as const, text: part.text }
+                : {
+                    type: 'image' as const,
+                    source: { type: 'base64' as const, media_type: part.mediaType, data: part.data },
+                  },
+            ),
+    })),
     stream: true as const,
     ...(opus ? { thinking: { type: 'adaptive' as const }, output_config: { effort: 'low' as const } } : {}),
   };

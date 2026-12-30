@@ -50,6 +50,9 @@ import { createObserveVision } from './observe/vision.ts';
 import { createAgentDelegator } from './agent/service.ts';
 import { AGENT_AUDIT_FILE, createAgentAudit } from './agent/audit.ts';
 import { createDshDispatch } from './agent/dsh-dispatch.ts';
+import { createLocalDesktop } from './agent/local-desktop.ts';
+import { createLocalOperator } from './agent/local-operator.ts';
+import type { PetImageSink } from './image-attachment.ts';
 import { cuaAvailable } from './cua/probe.ts';
 import { createCuaNarrator } from './cua/service.ts';
 import { hasGraphicalDisplay } from './helper-process.ts';
@@ -110,13 +113,38 @@ export function apply(ctx: any): void {
     observeSignals: hasGraphicalDisplay(),
     cua: cuaAvailable(ctx),
   });
+  // 同进程应用模式（独立桌面应用）：helper 的观察采集不走 stdout 协议行，直接调这里的 sink。
+  if (process.env.DSH_PET_IN_PROCESS === '1') {
+    const host = globalThis as { __dshPetObserveSink?: (raw: unknown) => void };
+    const sink = (raw: unknown): void => observe.onSignal(raw);
+    host.__dshPetObserveSink = sink;
+    ctx.effect(
+      () => () => {
+        if (host.__dshPetObserveSink === sink) delete host.__dshPetObserveSink;
+      },
+      'dsh-pet: observe sink',
+    );
+  }
   // 观察视觉理解：路由在 signals.screen=false 时会提前拒绝，这里只提供闸门与模型调用。
   const observeVision = createObserveVision({
     ctx,
     observeConfig: () => observeConfigOf(readAllConfig(configPaths).main),
   });
-  // 代操作委托：确认后把任务投递进当前 DSH 会话（方案 A），执行与授权仍归内置 CUA。
+  // 代操作委托：DSH 内走方案 A 投递会话；独立模式（有 standaloneAi 服务）回落本地执行器。
   const agentAudit = createAgentAudit(join(userRoot, AGENT_AUDIT_FILE), log);
+  const standaloneAiService = setup.optionalService('standaloneAi') as { isReady?: () => boolean } | undefined;
+  let localExecutor: ReturnType<typeof createLocalOperator> | undefined;
+  if (standaloneAiService !== undefined && typeof standaloneAiService.isReady === 'function') {
+    const desktop = createLocalDesktop({ log, cacheDir: join(userRoot, 'cache', 'win-controller') });
+    ctx.effect(() => () => desktop.dispose(), 'dsh-pet: local desktop');
+    localExecutor = createLocalOperator({
+      ai: { isReady: () => standaloneAiService.isReady?.() === true },
+      desktop,
+      attachments: setup.optionalService('attachments') as PetImageSink | undefined,
+      ctx,
+      log,
+    });
+  }
   const agentDelegator = createAgentDelegator({
     state,
     log,
@@ -124,9 +152,17 @@ export function apply(ctx: any): void {
     dispatch: createDshDispatch(setup.optionalService),
     getService: setup.optionalService,
     isCuaAvailable: () => cuaAvailable(ctx),
+    ...(localExecutor === undefined ? {} : { localExecutor }),
     onStopped: () => cuaNarrator.reset(),
   });
   ctx.effect(() => agentDelegator.attach(ctx), 'dsh-pet: agent delegator');
+  // 后台预检本地控制组件（编译/启动原生控制器）：结果写回 sections.agent，入口不假报可用。
+  if (localExecutor?.probe !== undefined) {
+    void localExecutor
+      .probe()
+      .then(() => agentDelegator.refresh())
+      .catch(() => agentDelegator.refresh());
+  }
   ctx.effect(
     () => () => {
       void agentAudit.flush();

@@ -19,6 +19,12 @@ export const MAX_OUTPUT_CHARS = 16_384;
 /** 单次响应的流事件上限。 */
 export const MAX_EVENTS = 4096;
 
+/** 单张图片 base64 字符上限（约 6 MiB 原始字节）。 */
+export const MAX_IMAGE_BASE64_CHARS = 8_000_000;
+
+/** 单次请求最多携带的图片数。 */
+export const MAX_IMAGES_PER_REQUEST = 4;
+
 /** 文本块契约。 */
 export const textBlock = z.object({ type: z.literal('text'), text: z.string().max(MAX_INPUT_CHARS) });
 

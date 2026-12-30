@@ -12,7 +12,7 @@ import type { DesktopPets } from './pets.ts';
 import type { DesktopSpawn } from './spawn.ts';
 
 /** DesktopSync的输入。 */
-export type DesktopSyncInput = Pick<DesktopHelperDeps, 'log'> &
+export type DesktopSyncInput = Pick<DesktopHelperDeps, 'log' | 'getObserveLaunch'> &
   Pick<DesktopPets, 'logDesktopDecision' | 'desktopPetList' | 'getAlwaysOnTop' | 'getShowInTaskbar'> &
   Pick<DesktopSpawn, 'startHelper' | 'stopHelperAndWait'>;
 
@@ -23,8 +23,16 @@ type RebuildHook = (() => Promise<void>) | undefined;
  * 创建DesktopSync。
  */
 export function createDesktopSync(deps: DesktopSyncInput) {
-  const { log, logDesktopDecision, desktopPetList, getAlwaysOnTop, getShowInTaskbar, startHelper, stopHelperAndWait } =
-    deps;
+  const {
+    log,
+    logDesktopDecision,
+    desktopPetList,
+    getAlwaysOnTop,
+    getShowInTaskbar,
+    getObserveLaunch,
+    startHelper,
+    stopHelperAndWait,
+  } = deps;
 
   /** 同进程内跑 helper（打包应用）：没有子进程可重启，只能让 helper 自己重建窗口。 */
   const inProcessHost = process.env.DSH_PET_IN_PROCESS === '1';
@@ -42,6 +50,15 @@ export function createDesktopSync(deps: DesktopSyncInput) {
           process.env.DSH_PET_PETS = JSON.stringify(desktopPetList());
           process.env.DSH_PET_ALWAYS_ON_TOP = getAlwaysOnTop() ? '1' : '0';
           process.env.DSH_PET_SHOW_IN_TASKBAR = getShowInTaskbar() ? '1' : '0';
+          const observeLaunch = getObserveLaunch?.();
+          if (observeLaunch !== undefined) {
+            process.env.DSH_PET_OBSERVE = observeLaunch.enabled ? '1' : '0';
+            process.env.DSH_PET_OBSERVE_POLL_MS = String(observeLaunch.pollMs);
+            (globalThis as { __dshPetSetObserve?: (enabled: boolean, pollMs: number) => void }).__dshPetSetObserve?.(
+              observeLaunch.enabled,
+              observeLaunch.pollMs,
+            );
+          }
           await (globalThis as { __dshPetRebuildUi?: RebuildHook }).__dshPetRebuildUi?.();
           return;
         }

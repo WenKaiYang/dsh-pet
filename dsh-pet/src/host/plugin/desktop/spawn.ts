@@ -13,6 +13,7 @@ import type { DesktopHelperDeps } from './types.ts';
 import type { DesktopPets } from './pets.ts';
 import { toBridgeResponse } from './bridge-response.ts';
 import { resolveDesktopSiteUrl } from './site-url.ts';
+import { HELPER_PORT_RETRY_MS, HELPER_PORT_WAIT_LIMIT_MS, resolveHelperEndpoint } from './endpoint.ts';
 import {
   HelperProcess,
   defaultElectronExe,
@@ -88,39 +89,37 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
     if (helper || disposed) return;
     // 无桌面宠物时：只有「桌面模式曾启用过且托盘还开着」才值得为托盘常驻，否则不启动
     if (!getHasDesktopPet() && !(desktopModeEverActive && getTrayOn())) return;
-    const port = typeof ctx.webServer?.port === 'number' ? ctx.webServer.port : 0;
-    if (!port || port <= 0) {
-      // webServer 可能尚未完成监听（OS 分配端口时 port 短暂为 0）：延迟重试。
+    const waitedMs = portWaitAttempts * HELPER_PORT_RETRY_MS;
+    const endpoint = resolveHelperEndpoint(ctx.webServer, waitedMs);
+    if (endpoint.kind === 'wait') {
+      // webServer 可能尚未完成监听（OS 分配端口时 port 短暂为 0）：延迟重试；
+      // 超过等待上限仍为 0（如 DSH Desktop 的 pipe webServer 恒返 0）转为占位 origin 的 bridge 启动（issue #507）。
       // 诊断日志（issue #168）：这条重试以前完全静默——端口长期不就绪时，桌面宠物
-      // 「连尝试都没有」且没有任何线索。这里只加可见性，重试节奏与次数保持原样。
+      // 「连尝试都没有」且没有任何线索。
       portWaitAttempts += 1;
       if (portWaitAttempts === 1) {
-        log.info(`[dsh-pet] webServer 端口尚未就绪（port=${String(port)}），每 500ms 重试拉起桌面 Helper`);
-      } else if (portWaitAttempts % 20 === 0) {
-        log.warn(
-          `[dsh-pet] 已等待 webServer 端口 ${(portWaitAttempts * 500) / 1000}s 仍未就绪` +
-            `（port=${String(port)}），桌面 Helper 尚未拉起`,
+        log.info(
+          `[dsh-pet] webServer 端口尚未就绪（port=${String(endpoint.port)}），每 ${HELPER_PORT_RETRY_MS}ms 重试拉起桌面 Helper` +
+            `（最多等待 ${HELPER_PORT_WAIT_LIMIT_MS / 1000}s）`,
         );
       }
       if (!startRetryTimer) {
         startRetryTimer = setTimeout(() => {
           startRetryTimer = undefined;
           launchHelper(electronPath);
-        }, 500);
+        }, HELPER_PORT_RETRY_MS);
         startRetryTimer.unref?.();
       }
       return;
     }
     portWaitAttempts = 0;
-    // 用宿主自报的监听地址，不写死 loopback：DSH 拒绝通配地址，host 永远是某块具体网卡——只绑 LAN IP
-    // 时 127.0.0.1 并不监听，写死会让右键「打开网站」打开一个连不上的页面。getOrigin() 在绑定地址
-    // 无法表达成 URL（带 zone 的 IPv6）时抛，此时退回 loopback：菜单打不开，但不拖垮 Helper 拉起。
-    let origin = `http://127.0.0.1:${port}`;
-    try {
-      origin = ctx.webServer.getOrigin();
-    } catch {
-      /* 见上：保留 loopback 兜底 */
+    if (endpoint.portless) {
+      log.warn(
+        `[dsh-pet] webServer 端口持续为 0（已等待 ${HELPER_PORT_WAIT_LIMIT_MS / 1000}s），` +
+          '按无 TCP 载体（如 DSH Desktop pipe webServer）处理：桌面 Helper 以 bridge 模式拉起，configUrl 降级为占位地址',
+      );
     }
+    const origin = endpoint.origin;
     // 右键「打开网站」交出去的是裸 origin：DSH 只在 `GET /` 接受本进程的启动令牌，换发绑定该 authority
     // 的签名 Cookie，其余请求一律 401，故传 origin 而不是另拼地址。令牌等价登录态：只经子进程环境变量
     // 递到 helper 内存，不落盘、不进日志。

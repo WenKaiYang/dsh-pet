@@ -66,6 +66,10 @@ export const ru: Record<Key, string> = {
   agentStop: 'Stop (Esc)',
   agentUnavailableCua: 'Delegation is unavailable (DSH Computer Use is off)',
   agentUnavailableHost: 'Delegation is unavailable (host session API not found)',
+  agentUnavailableLocal: 'Локальное управление в автономном режиме поддерживается только в Windows',
+  agentUnavailableModel: 'Перед использованием автономного делегирования настройте и включите модель в настройках ИИ',
+  agentUnavailableController:
+    'Делегирование недоступно (не удалось запустить локальный компонент управления; возможно, его блокирует антивирус)',
   agentLastDone: 'Last task: completed',
   agentLastCancelled: 'Last task: cancelled',
   agentLastRejected: 'Last task: rejected',

@@ -15,6 +15,10 @@ import { sessionIdOf, shouldNotifySession } from '../notify-events.ts';
 import { isSensitiveDelegationApp, isSensitiveTaskText } from './policy.ts';
 import type { AgentAuditLog } from './audit.ts';
 import type { AgentDispatch } from './dsh-dispatch.ts';
+import type { LocalAgentExecutor } from './local-operator.ts';
+
+/** 本地代操作在 trustedSessions / 会话匹配里使用的伪会话 id（独立模式没有 DSH 会话）。 */
+const LOCAL_SESSION_ID = 'standalone-local';
 
 /** 委托服务依赖。 */
 export interface AgentDelegatorDeps {
@@ -26,6 +30,8 @@ export interface AgentDelegatorDeps {
   readonly getService: (name: string) => unknown;
   /** DSH 内置 CUA 是否可用（与 capabilities.cua 同源）。 */
   readonly isCuaAvailable: () => boolean;
+  /** 独立幕模式的本地代操作执行器；缺省 = 不支持本地代操作。 */
+  readonly localExecutor?: LocalAgentExecutor;
   /** 确认超时（毫秒）；缺省 30s，测试可缩短。 */
   readonly confirmTimeoutMs?: number;
   readonly now?: () => number;
@@ -91,6 +97,12 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
   let lastCuaApp = '';
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
   let busy = false;
+  /** 本次委托的执行路径：DSH 内置 CUA（方案 A）或独立模式本地执行器。 */
+  let activeMode: 'dsh' | 'local' = 'dsh';
+  /** 本地执行器取消控制器；仅 local 运行中非空。 */
+  let activeLocal: AbortController | null = null;
+  /** 每次 finish / 取消递增：让迟到的本地回调失效。 */
+  let activeRunToken = 0;
 
   const clearConfirmTimer = (): void => {
     if (confirmTimer !== null) {
@@ -99,8 +111,8 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     }
   };
 
-  /** 当前能力位：CUA 可用 + 宿主提供会话投递接口。 */
-  const detectAvailability = (): { available: boolean; unavailableReason: string } => {
+  /** DSH 方案 A 能力位：内置 CUA 可用 + 宿主提供会话投递接口。 */
+  const dshAvailability = (): { available: boolean; unavailableReason: string } => {
     if (!deps.isCuaAvailable()) return { available: false, unavailableReason: 'cua-unavailable' };
     const controller = getService('sessionController') as { resolveAgent?: unknown; prompt?: unknown } | undefined;
     const agents = getService('agents') as { get?: unknown; list?: unknown } | undefined;
@@ -110,6 +122,22 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     const hasAgents = agents !== undefined && typeof agents.get === 'function';
     if (!hasController && !hasAgents) return { available: false, unavailableReason: 'host-api-unavailable' };
     return { available: true, unavailableReason: '' };
+  };
+
+  /** 当前能力位：优先 DSH 内置 CUA；独立模式回落本地执行器（未就绪时给出具体原因）。 */
+  const detectAvailability = (): { available: boolean; unavailableReason: string } => {
+    const dsh = dshAvailability();
+    if (dsh.available) return dsh;
+    if (deps.localExecutor !== undefined) {
+      if (deps.localExecutor.available()) return { available: true, unavailableReason: '' };
+      const why = deps.localExecutor.unavailableReason();
+      return {
+        available: false,
+        unavailableReason:
+          why === 'model' ? 'local-model-unavailable' : why === 'controller' ? 'local-controller' : 'local-unavailable',
+      };
+    }
+    return dsh;
   };
 
   const publish = (patch: Partial<AgentSnapshot> = {}): void => {
@@ -123,6 +151,10 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     const last: AgentLast = { result, reason, at };
     audit.append({ ts: at, action: 'result', app, result: reason || result });
     clearConfirmTimer();
+    activeRunToken += 1;
+    activeLocal?.abort();
+    activeLocal = null;
+    activeMode = 'dsh';
     activeSessionId = '';
     lastCuaApp = '';
     busy = false;
@@ -136,6 +168,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     const at = now();
     audit.append({ ts: at, action: 'decide', app: '', result: auditResult });
     clearConfirmTimer();
+    activeMode = 'dsh';
     activeSessionId = '';
     lastCuaApp = '';
     busy = false;
@@ -174,8 +207,55 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
     return '';
   };
 
+  /** 启动本地执行器：异步跑循环，回调更新状态；结束由调用方发起的取消或 run 的结果收口。 */
+  const startLocalDispatch = (requestId: string, task: string): AgentActionResult => {
+    const executor = deps.localExecutor;
+    if (executor === undefined || !executor.available()) {
+      finish('error', 'local-unavailable');
+      return { ok: false, reason: 'generate-error', message: '独立模式本地代操作不可用' };
+    }
+    publish({ phase: 'running', requestId, task, deadlineAt: null, progress: null });
+    const controller = new AbortController();
+    activeLocal = controller;
+    const token = activeRunToken;
+    void executor
+      .run(task, {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (activeRunToken !== token || snap.phase !== 'running') return;
+          if (progress.app !== '') lastCuaApp = progress.app;
+          const shown = displayAppName(progress.app) ?? '';
+          publish({
+            progress: { action: progress.action, app: shown, label: progress.label, at: now() },
+          });
+          if (progress.action !== '') {
+            audit.append({ ts: now(), action: progress.action, app: shown, result: 'observed' });
+          }
+        },
+        onSensitiveApp: (app) => {
+          if (activeRunToken !== token || snap.phase !== 'running') return;
+          lastCuaApp = app;
+          denySensitive(app);
+        },
+      })
+      .then((outcome) => {
+        if (activeRunToken !== token || snap.phase !== 'running') return;
+        const app = displayAppName(outcome.app ?? lastCuaApp) ?? '';
+        if (outcome.result === 'done') finish('done', outcome.reason || 'completed', app);
+        else if (outcome.result === 'cancelled') finish('cancelled', outcome.reason || 'user', app);
+        else finish('error', outcome.reason || 'local-error', app);
+      })
+      .catch((e: unknown) => {
+        if (activeRunToken !== token || snap.phase !== 'running') return;
+        log.warn(`[dsh-pet] 本地代操作异常：${e instanceof Error ? e.message : String(e)}`);
+        finish('error', 'local-error');
+      });
+    return { ok: true };
+  };
+
   /** 启动投递：置 running 并异步送进会话；失败回到 idle + error。 */
   const startDispatch = async (requestId: string, task: string): Promise<AgentActionResult> => {
+    if (activeMode === 'local') return startLocalDispatch(requestId, task);
     const sessionId = activeSessionId;
     publish({
       phase: 'running',
@@ -202,7 +282,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
   /** 敏感应用命中：立刻取消会话并标记错误。 */
   const denySensitive = (app: string): void => {
     const sessionId = activeSessionId;
-    if (sessionId !== '') void dispatch.cancel(sessionId);
+    if (activeMode === 'dsh' && sessionId !== '') void dispatch.cancel(sessionId);
     const shown = displayAppName(app) ?? '';
     audit.append({ ts: now(), action: 'operation', app: shown, result: 'denied-sensitive-app' });
     finish('error', 'sensitive-app', shown);
@@ -210,7 +290,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
 
   /** CUA 事件 → 进度 / 敏感应用拦截。 */
   const onCuaEvent = (raw: unknown, isPrepare: boolean): void => {
-    if (snap.phase !== 'running') return;
+    if (snap.phase !== 'running' || activeMode !== 'dsh') return;
     if (!raw || typeof raw !== 'object') return;
     const e = raw as { method?: unknown; input?: unknown };
     const method = typeof e.method === 'string' ? e.method : '';
@@ -249,7 +329,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
   };
 
   const onAgentError = (payload: unknown): void => {
-    if (snap.phase !== 'running') return;
+    if (snap.phase !== 'running' || activeMode !== 'dsh') return;
     const p = payload as { agent?: { id?: unknown } } | null;
     const id = typeof p?.agent?.id === 'string' ? p.agent.id : '';
     if (id !== '' && activeSessionId !== '' && id !== activeSessionId) return;
@@ -302,20 +382,52 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
       if ([...task].length > AGENT_TASK_MAX) {
         return { ok: false, reason: 'bad-request', message: `任务过长（最多 ${AGENT_TASK_MAX} 字）` };
       }
-      const avail = detectAvailability();
+      let avail = detectAvailability();
+      // 上次预检失败留下的不可用状态：请求时重试一次控制器预检，给用户恢复的机会。
+      if (
+        !avail.available &&
+        avail.unavailableReason === 'local-controller' &&
+        deps.localExecutor?.probe !== undefined &&
+        !dshAvailability().available
+      ) {
+        await deps.localExecutor.probe();
+        avail = detectAvailability();
+      }
       publish(avail);
       if (!avail.available) {
-        return { ok: false, reason: 'unsupported', message: '当前环境不支持代操作（需要 DSH 内置 CUA）' };
+        const message =
+          avail.unavailableReason === 'local-model-unavailable'
+            ? '当前环境不支持代操作（独立模式尚未配置可用的视觉模型，请先在 AI 设置里配置）'
+            : avail.unavailableReason === 'local-controller'
+              ? '当前环境不支持代操作（本地控制组件启动失败，可能被安全软件拦截；详情见日志）'
+              : avail.unavailableReason === 'local-unavailable'
+                ? '当前环境不支持代操作（独立模式本地控制暂仅支持 Windows）'
+                : '当前环境不支持代操作（需要 DSH 内置 CUA）';
+        return { ok: false, reason: 'unsupported', message };
       }
       if (isSensitiveTaskText(task)) {
         audit.append({ ts: now(), action: 'delegate', app: '', result: 'denied-sensitive-app' });
         return { ok: false, reason: 'unsupported', message: '涉及密码管理器 / 银行 / 支付类操作，默认拒绝委托' };
       }
-      const sessionId = pickSessionId(opts?.sessionId);
+      const useLocal = !dshAvailability().available && deps.localExecutor !== undefined;
+      // 独立模式进入确认卡片前先实测本地控制器：编不出来 / 起不来就当场如实拒绝，不让用户确认后才失败。
+      if (useLocal && deps.localExecutor?.probe !== undefined) {
+        const probed = await deps.localExecutor.probe();
+        if (!probed.ok) {
+          publish(detectAvailability());
+          return {
+            ok: false,
+            reason: 'unsupported',
+            message: `当前环境不支持代操作（${probed.message || '本地控制组件不可用'}）`,
+          };
+        }
+      }
+      const sessionId = useLocal ? LOCAL_SESSION_ID : pickSessionId(opts?.sessionId);
       if (sessionId === '') {
         return { ok: false, reason: 'unsupported', message: '当前没有可用的 DSH 会话' };
       }
       const requestId = randomUUID();
+      activeMode = useLocal ? 'local' : 'dsh';
       activeSessionId = sessionId;
       busy = true;
       audit.append({ ts: now(), action: 'delegate', app: '', result: 'pending' });
@@ -380,7 +492,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
         return { ok: true };
       }
       const sessionId = activeSessionId;
-      if (sessionId !== '') {
+      if (activeMode === 'dsh' && sessionId !== '') {
         try {
           await dispatch.cancel(sessionId);
         } catch {
@@ -403,6 +515,10 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
 
   function disposeAll(): void {
     clearConfirmTimer();
+    activeRunToken += 1;
+    activeLocal?.abort();
+    activeLocal = null;
+    activeMode = 'dsh';
     busy = false;
     activeSessionId = '';
   }

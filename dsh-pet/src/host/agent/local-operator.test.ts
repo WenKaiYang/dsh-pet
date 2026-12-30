@@ -307,6 +307,58 @@ describe('local-operator —— 执行循环', () => {
     assert.equal(desktop.actions.length, 2, '第三次重复前应停止，不再继续点击');
   });
 
+  test('前台应用读不到：按不可验证中止，不截屏、不调模型、不执行动作', async () => {
+    let captured = 0;
+    let modelCalls = 0;
+    const desktop = fakeDesktop({
+      foregroundApp: async () => {
+        throw new Error('foreground denied');
+      },
+      capture: async () => {
+        captured += 1;
+        return { mediaType: 'image/jpeg', base64: 'AA==', width: 10, height: 10 };
+      },
+    });
+    const llm = {
+      async *stream() {
+        modelCalls += 1;
+        yield { type: 'text-delta', index: 0, text: '{"action":{"type":"done"}}' };
+      },
+    };
+    const operator = createLocalOperator({
+      ai: { isReady: () => true },
+      desktop,
+      attachments,
+      ctx: ctxOf(llm),
+      log,
+    });
+    const { hooks, sensitive } = hooksOf();
+    const outcome = await operator.run('任务', hooks);
+    assert.deepEqual([outcome.result, outcome.reason], ['error', 'foreground-unavailable']);
+    assert.equal(captured, 0);
+    assert.equal(modelCalls, 0);
+    assert.equal(desktop.actions.length, 0);
+    assert.equal(sensitive.length, 0);
+  });
+
+  test('动作执行前前台读不到：放弃该动作并中止，不执行过期输入', async () => {
+    const apps = ['Code', ''];
+    const desktop = fakeDesktop({
+      foregroundApp: async () => apps.shift() ?? '',
+    });
+    const operator = createLocalOperator({
+      ai: { isReady: () => true },
+      desktop,
+      attachments,
+      ctx: ctxOf(fakeLlm(['{"action":{"type":"click","x":10,"y":10}}'])),
+      log,
+      maxSteps: 3,
+    });
+    const outcome = await operator.run('任务', hooksOf().hooks);
+    assert.deepEqual([outcome.result, outcome.reason], ['error', 'foreground-unavailable']);
+    assert.deepEqual(desktop.actions, []);
+  });
+
   test('控制器预检失败：如实报 controller 不可用，run 不截屏也不执行动作', async () => {
     let captured = 0;
     const desktop = fakeDesktop({

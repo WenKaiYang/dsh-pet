@@ -8,11 +8,16 @@
  * 非 Windows 明确标为不支持（supported=false），调用方据此保持「能力不可用」。
  * @module dsh-pet/src/host/agent/local-desktop
  */
-import { execFileSync, spawn as spawnChild } from 'node:child_process';
+import { execFile, spawn as spawnChild } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+/** 异步执行 csc：避免同步编译阻塞宿主事件循环与启动。 */
+const execFileAsync = promisify(execFile);
 
 /** 一次本地输入动作（坐标是物理像素，与截图同一坐标系）。 */
 export type LocalDesktopAction =
@@ -427,8 +432,8 @@ function defaultCacheDir(): string {
   return join(base, 'dsh-pet', 'win-controller');
 }
 
-/** 确保控制器可执行文件存在（按源码哈希缓存，csc 编译一次）。 */
-function ensureControllerExe(cacheDir: string): string {
+/** 确保控制器可执行文件存在（按源码哈希缓存，csc 异步编译一次；临时名含 pid 避免并发互相踩踏）。 */
+async function ensureControllerExe(cacheDir: string): Promise<string> {
   const hash = createHash('sha256').update(WINDOWS_CONTROLLER_SOURCE).digest('hex').slice(0, 16);
   const exePath = join(cacheDir, `controller-${hash}.exe`);
   if (existsSync(exePath)) return exePath;
@@ -436,15 +441,15 @@ function ensureControllerExe(cacheDir: string): string {
   if (csc === undefined) {
     throw new Error('找不到 .NET Framework csc.exe（需要 Windows 10/11 自带的 .NET Framework 4.x）');
   }
-  mkdirSync(cacheDir, { recursive: true });
-  const sourceName = `controller-${hash}.cs`;
+  await mkdir(cacheDir, { recursive: true });
+  const sourceName = `controller-${hash}.${process.pid}.cs`;
   const tempName = `controller-${hash}.${process.pid}.tmp.exe`;
   const sourcePath = join(cacheDir, sourceName);
   const tempExe = join(cacheDir, tempName);
-  writeFileSync(sourcePath, WINDOWS_CONTROLLER_SOURCE, 'utf8');
+  await writeFile(sourcePath, WINDOWS_CONTROLLER_SOURCE, 'utf8');
   try {
     // 以缓存目录为 cwd、只传相对文件名：用户目录可能含空格，绕开 csc 对带空格 -out: 参数的解析差异。
-    execFileSync(
+    await execFileAsync(
       csc,
       [
         '-nologo',
@@ -457,11 +462,16 @@ function ensureControllerExe(cacheDir: string): string {
       ],
       { cwd: cacheDir, windowsHide: true, timeout: 30_000, encoding: 'utf8' },
     );
-    renameSync(tempExe, exePath);
+    try {
+      await rename(tempExe, exePath);
+    } catch (e) {
+      // 另一实例并发编译了同一份哈希源码：目标已存在即视为成功，否则原样抛出。
+      if (!existsSync(exePath)) throw e;
+    }
   } finally {
     for (const path of [sourcePath, tempExe]) {
       try {
-        unlinkSync(path);
+        await unlink(path);
       } catch {
         /* 编译失败或已被移走：尽力清理 */
       }
@@ -492,68 +502,86 @@ function createWindowsDesktop(options: { cacheDir: string; onWarn: (message: str
     pending.clear();
   };
 
-  const ensureStarted = (): ReturnType<typeof spawnChild> => {
-    if (child) return child;
-    if (disposed) throw new Error('本地桌面控制已关闭');
-    const exe = ensureControllerExe(options.cacheDir);
-    const proc = spawnChild(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    child = proc;
-    buffer = '';
-    stderrTail = '';
-    proc.stdout?.on('data', (chunk) => {
-      buffer += String(chunk);
-      let nl: number;
-      while ((nl = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, nl).replace(/\r$/, '');
-        buffer = buffer.slice(nl + 1);
-        const reply = parseControllerLine(line);
-        if (reply === null) continue;
-        const waiter = pending.get(reply.id);
-        if (waiter === undefined) continue;
-        pending.delete(reply.id);
-        clearTimeout(waiter.timer);
-        if (reply.ok) waiter.resolve(reply.payload);
-        else waiter.reject(new Error(reply.error));
-      }
-    });
-    proc.stderr?.on('data', (chunk) => {
-      const text = String(chunk).trim();
-      if (text === '') return;
-      stderrTail = (stderrTail + '\n' + text).slice(-500);
-      options.onWarn(`[dsh-pet] 本地桌面控制 stderr：${text.slice(0, 300)}`);
-    });
-    proc.once('error', (error) => fail(proc, `本地桌面控制启动失败：${error.message}`));
-    proc.once('exit', (code, signal) => {
-      const detail = stderrTail.trim();
-      fail(proc, `本地桌面控制已退出（code=${String(code)} signal=${String(signal)}）${detail ? `：${detail}` : ''}`);
-    });
-    return proc;
+  let starting: Promise<ReturnType<typeof spawnChild>> | undefined;
+
+  const ensureStarted = (): Promise<ReturnType<typeof spawnChild>> => {
+    if (child) return Promise.resolve(child);
+    if (disposed) return Promise.reject(new Error('本地桌面控制已关闭'));
+    if (starting) return starting;
+    const task = (async () => {
+      const exe = await ensureControllerExe(options.cacheDir);
+      if (disposed) throw new Error('本地桌面控制已关闭');
+      if (child) return child;
+      const proc = spawnChild(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      child = proc;
+      buffer = '';
+      stderrTail = '';
+      proc.stdout?.on('data', (chunk) => {
+        buffer += String(chunk);
+        let nl: number;
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, nl).replace(/\r$/, '');
+          buffer = buffer.slice(nl + 1);
+          const reply = parseControllerLine(line);
+          if (reply === null) continue;
+          const waiter = pending.get(reply.id);
+          if (waiter === undefined) continue;
+          pending.delete(reply.id);
+          clearTimeout(waiter.timer);
+          if (reply.ok) waiter.resolve(reply.payload);
+          else waiter.reject(new Error(reply.error));
+        }
+      });
+      proc.stderr?.on('data', (chunk) => {
+        const text = String(chunk).trim();
+        if (text === '') return;
+        stderrTail = (stderrTail + '\n' + text).slice(-500);
+        options.onWarn(`[dsh-pet] 本地桌面控制 stderr：${text.slice(0, 300)}`);
+      });
+      proc.once('error', (error) => fail(proc, `本地桌面控制启动失败：${error.message}`));
+      proc.once('exit', (code, signal) => {
+        const detail = stderrTail.trim();
+        fail(proc, `本地桌面控制已退出（code=${String(code)} signal=${String(signal)}）${detail ? `：${detail}` : ''}`);
+      });
+      return proc;
+    })();
+    starting = task;
+    const clear = (): void => {
+      if (starting === task) starting = undefined;
+    };
+    void task.then(clear, clear);
+    return task;
   };
 
   const call = (req: ControllerRequest, timeoutMs: number): Promise<string> => {
     const id = ++nextId;
-    // 先登记 waiter 再写管道，避免极快应答在登记前到达被丢掉。
+    // 先登记 waiter 再启动 / 写管道，避免极快应答在登记前到达被丢掉，也能让编译耗时计入超时。
     return new Promise((resolve, reject) => {
-      let proc: ReturnType<typeof spawnChild>;
-      try {
-        proc = ensureStarted();
-      } catch (e) {
-        reject(e instanceof Error ? e : new Error(String(e)));
-        return;
-      }
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('本地桌面控制超时'));
       }, timeoutMs);
       timer.unref?.();
       pending.set(id, { resolve, reject, timer });
-      try {
-        proc.stdin?.write(encodeControllerLine(id, req) + '\n');
-      } catch (e) {
-        clearTimeout(timer);
-        pending.delete(id);
-        reject(e instanceof Error ? e : new Error(String(e)));
-      }
+      ensureStarted()
+        .then((proc) => {
+          const waiter = pending.get(id);
+          if (waiter === undefined) return; // 已超时 / 已关闭
+          try {
+            proc.stdin?.write(encodeControllerLine(id, req) + '\n');
+          } catch (e) {
+            pending.delete(id);
+            clearTimeout(waiter.timer);
+            waiter.reject(e instanceof Error ? e : new Error(String(e)));
+          }
+        })
+        .catch((e: unknown) => {
+          const waiter = pending.get(id);
+          if (waiter === undefined) return;
+          pending.delete(id);
+          clearTimeout(waiter.timer);
+          waiter.reject(e instanceof Error ? e : new Error(String(e)));
+        });
     });
   };
 

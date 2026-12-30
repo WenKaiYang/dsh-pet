@@ -97,6 +97,8 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
   let lastCuaApp = '';
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
   let busy = false;
+  /** 新委托的创建流程（含控制器预检 await）是否在途：防止并发请求互相覆盖确认卡。 */
+  let requestInflight = false;
   /** 本次委托的执行路径：DSH 内置 CUA（方案 A）或独立模式本地执行器。 */
   let activeMode: 'dsh' | 'local' = 'dsh';
   /** 本地执行器取消控制器；仅 local 运行中非空。 */
@@ -374,7 +376,7 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
       };
     },
     async request(text, opts): Promise<AgentRequestResult> {
-      if (busy || snap.phase !== 'idle') {
+      if (busy || snap.phase !== 'idle' || requestInflight) {
         return { ok: false, reason: 'bad-request', message: '已有一个委托在确认或执行中' };
       }
       const task = text.trim();
@@ -382,79 +384,86 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
       if ([...task].length > AGENT_TASK_MAX) {
         return { ok: false, reason: 'bad-request', message: `任务过长（最多 ${AGENT_TASK_MAX} 字）` };
       }
-      let avail = detectAvailability();
-      // 上次预检失败留下的不可用状态：请求时重试一次控制器预检，给用户恢复的机会。
-      if (
-        !avail.available &&
-        avail.unavailableReason === 'local-controller' &&
-        deps.localExecutor?.probe !== undefined &&
-        !dshAvailability().available
-      ) {
-        await deps.localExecutor.probe();
-        avail = detectAvailability();
-      }
-      publish(avail);
-      if (!avail.available) {
-        const message =
-          avail.unavailableReason === 'local-model-unavailable'
-            ? '当前环境不支持代操作（独立模式尚未配置可用的视觉模型，请先在 AI 设置里配置）'
-            : avail.unavailableReason === 'local-controller'
-              ? '当前环境不支持代操作（本地控制组件启动失败，可能被安全软件拦截；详情见日志）'
-              : avail.unavailableReason === 'local-unavailable'
-                ? '当前环境不支持代操作（独立模式本地控制暂仅支持 Windows）'
-                : '当前环境不支持代操作（需要 DSH 内置 CUA）';
-        return { ok: false, reason: 'unsupported', message };
-      }
-      if (isSensitiveTaskText(task)) {
-        audit.append({ ts: now(), action: 'delegate', app: '', result: 'denied-sensitive-app' });
-        return { ok: false, reason: 'unsupported', message: '涉及密码管理器 / 银行 / 支付类操作，默认拒绝委托' };
-      }
-      const useLocal = !dshAvailability().available && deps.localExecutor !== undefined;
-      // 独立模式进入确认卡片前先实测本地控制器：编不出来 / 起不来就当场如实拒绝，不让用户确认后才失败。
-      if (useLocal && deps.localExecutor?.probe !== undefined) {
-        const probed = await deps.localExecutor.probe();
-        if (!probed.ok) {
-          publish(detectAvailability());
-          return {
-            ok: false,
-            reason: 'unsupported',
-            message: `当前环境不支持代操作（${probed.message || '本地控制组件不可用'}）`,
-          };
+      requestInflight = true;
+      try {
+        let avail = detectAvailability();
+        let localProbed = false;
+        // 上次预检失败留下的不可用状态：请求时重试一次控制器预检，给用户恢复的机会。
+        if (
+          !avail.available &&
+          avail.unavailableReason === 'local-controller' &&
+          deps.localExecutor?.probe !== undefined &&
+          !dshAvailability().available
+        ) {
+          localProbed = true;
+          await deps.localExecutor.probe();
+          avail = detectAvailability();
         }
-      }
-      const sessionId = useLocal ? LOCAL_SESSION_ID : pickSessionId(opts?.sessionId);
-      if (sessionId === '') {
-        return { ok: false, reason: 'unsupported', message: '当前没有可用的 DSH 会话' };
-      }
-      const requestId = randomUUID();
-      activeMode = useLocal ? 'local' : 'dsh';
-      activeSessionId = sessionId;
-      busy = true;
-      audit.append({ ts: now(), action: 'delegate', app: '', result: 'pending' });
-
-      if (trustedSessions.has(sessionId)) {
-        audit.append({ ts: now(), action: 'decide', app: '', result: 'allow-task-auto' });
-        const started = await startDispatch(requestId, task);
-        if (!started.ok) return { ok: false, reason: 'unsupported', message: started.message };
-        return { ok: true, requestId, phase: 'running' };
-      }
-
-      publish({
-        phase: 'confirming',
-        requestId,
-        task,
-        deadlineAt: now() + confirmTimeoutMs,
-        progress: null,
-      });
-      clearConfirmTimer();
-      confirmTimer = setTimeout(() => {
-        confirmTimer = null;
-        if (snap.phase === 'confirming' && snap.requestId === requestId) {
-          rejectWithIdle('timeout', 'timeout');
+        publish(avail);
+        if (!avail.available) {
+          const message =
+            avail.unavailableReason === 'local-model-unavailable'
+              ? '当前环境不支持代操作（独立模式尚未配置可用的视觉模型，请先在 AI 设置里配置）'
+              : avail.unavailableReason === 'local-controller'
+                ? '当前环境不支持代操作（本地控制组件启动失败，可能被安全软件拦截；详情见日志）'
+                : avail.unavailableReason === 'local-unavailable'
+                  ? '当前环境不支持代操作（独立模式本地控制暂仅支持 Windows）'
+                  : '当前环境不支持代操作（需要 DSH 内置 CUA）';
+          return { ok: false, reason: 'unsupported', message };
         }
-      }, confirmTimeoutMs);
-      confirmTimer.unref?.();
-      return { ok: true, requestId, phase: 'confirming' };
+        if (isSensitiveTaskText(task)) {
+          audit.append({ ts: now(), action: 'delegate', app: '', result: 'denied-sensitive-app' });
+          return { ok: false, reason: 'unsupported', message: '涉及密码管理器 / 银行 / 支付类操作，默认拒绝委托' };
+        }
+        const useLocal = !dshAvailability().available && deps.localExecutor !== undefined;
+        // 独立模式进入确认卡片前先实测本地控制器：编不出来 / 起不来就当场如实拒绝，不让用户确认后才失败。
+        if (useLocal && !localProbed && deps.localExecutor?.probe !== undefined) {
+          const probed = await deps.localExecutor.probe();
+          if (!probed.ok) {
+            publish(detectAvailability());
+            return {
+              ok: false,
+              reason: 'unsupported',
+              message: `当前环境不支持代操作（${probed.message || '本地控制组件不可用'}）`,
+            };
+          }
+        }
+        const sessionId = useLocal ? LOCAL_SESSION_ID : pickSessionId(opts?.sessionId);
+        if (sessionId === '') {
+          return { ok: false, reason: 'unsupported', message: '当前没有可用的 DSH 会话' };
+        }
+        const requestId = randomUUID();
+        activeMode = useLocal ? 'local' : 'dsh';
+        activeSessionId = sessionId;
+        busy = true;
+        audit.append({ ts: now(), action: 'delegate', app: '', result: 'pending' });
+
+        if (trustedSessions.has(sessionId)) {
+          audit.append({ ts: now(), action: 'decide', app: '', result: 'allow-task-auto' });
+          const started = await startDispatch(requestId, task);
+          if (!started.ok) return { ok: false, reason: 'unsupported', message: started.message };
+          return { ok: true, requestId, phase: 'running' };
+        }
+
+        publish({
+          phase: 'confirming',
+          requestId,
+          task,
+          deadlineAt: now() + confirmTimeoutMs,
+          progress: null,
+        });
+        clearConfirmTimer();
+        confirmTimer = setTimeout(() => {
+          confirmTimer = null;
+          if (snap.phase === 'confirming' && snap.requestId === requestId) {
+            rejectWithIdle('timeout', 'timeout');
+          }
+        }, confirmTimeoutMs);
+        confirmTimer.unref?.();
+        return { ok: true, requestId, phase: 'confirming' };
+      } finally {
+        requestInflight = false;
+      }
     },
     async decide(requestId, decision): Promise<AgentActionResult> {
       if (snap.phase !== 'confirming' || snap.requestId !== requestId) {
@@ -466,14 +475,17 @@ export function createAgentDelegator(deps: AgentDelegatorDeps): AgentDelegator {
       }
       const task = snap.task;
       const sessionId = activeSessionId;
+      // 独立模式没有 DSH 会话边界：伪会话 id 固定，写入信任会让整进程后续任务自动执行；
+      // 因此「允许本任务」在本地路径只对本次生效，与「允许这一次」一致。
+      const persistTrust = decision === 'task' && sessionId !== '' && activeMode !== 'local';
       clearConfirmTimer();
       audit.append({
         ts: now(),
         action: 'decide',
         app: '',
-        result: decision === 'task' ? 'allow-task' : 'allowed',
+        result: persistTrust ? 'allow-task' : 'allowed',
       });
-      if (decision === 'task' && sessionId !== '') {
+      if (persistTrust) {
         trustedSessions.add(sessionId);
         if (trustedSessions.size > 32) {
           const first = trustedSessions.values().next().value;

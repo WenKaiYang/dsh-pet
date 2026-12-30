@@ -10,7 +10,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -107,6 +107,23 @@ describe('standalone/llm-facade —— DSH 消息图片块展开', () => {
     );
   });
 
+  test('GIF 图片明确提示不支持，而不是模糊的附件缺失', () => {
+    const request = {
+      provider: 'standalone',
+      model: 'test-model',
+      messages: [
+        {
+          role: 'user',
+          content: [{ type: 'image', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64) } }],
+        },
+      ],
+    };
+    assert.throws(
+      () => prepareLlmRequest(request, () => ({ mediaType: 'image/gif', data: 'R0lGODlh' })),
+      /does not support image\/gif/,
+    );
+  });
+
   test('OpenAI 兼容传输层把图片块编码为 image_url data URL', async () => {
     let body: Record<string, unknown> | undefined;
     const fetcher = (async (_url: unknown, init?: RequestInit) => {
@@ -154,6 +171,59 @@ describe('standalone/llm-facade —— DSH 消息图片块展开', () => {
     });
   });
 
+  test('Anthropic 传输层把图片块编码为 base64 source', async () => {
+    let body: Record<string, unknown> | undefined;
+    const fetcher = (async (_url: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      const events = [
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+      ];
+      return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    }) as typeof fetch;
+    const settings = {
+      ...DEFAULT_AI_SETTINGS,
+      protocol: 'anthropic' as const,
+      baseUrl: 'https://api.anthropic.com',
+      model: 'claude-test',
+      apiKey: 'fake-key',
+    };
+    const events: string[] = [];
+    for await (const event of sdkTextStream(
+      settings,
+      {
+        system: 'sys',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: '看图' },
+              { type: 'image', mediaType: 'image/png', data: PNG_BASE64 },
+            ],
+          },
+        ],
+      },
+      AbortSignal.timeout(5000),
+      fetcher,
+    )) {
+      if (event.text) events.push(event.text);
+    }
+    assert.equal(events.join(''), 'ok');
+    const messages = body?.messages as Array<{ role: string; content: unknown }>;
+    assert.deepEqual(messages, [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '看图' },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG_BASE64 } },
+        ],
+      },
+    ]);
+  });
+
   test('parseRequest 拒绝非法图片媒体类型与缺少图片数据', () => {
     const base = { provider: 'standalone', model: 'test-model' };
     assert.throws(
@@ -195,6 +265,27 @@ describe('standalone/llm-facade —— DSH 消息图片块展开', () => {
         ),
       /Too many standalone AI images/,
     );
+  });
+
+  test('attachments：过期临时文件在保存时清理，GIF 也能被读回标记', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-att-prune-'));
+    try {
+      const old = join(dir, 'old-file');
+      writeFileSync(old, 'stale');
+      const past = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      utimesSync(old, past, past);
+      const attachments = createStandaloneAttachments({ dir });
+      const [ref] = await attachments.saveImages([
+        { data: new Uint8Array(Buffer.from(PNG_BASE64, 'base64')), mediaType: 'image/png' },
+      ]);
+      assert.equal(existsSync(old), false, '超过 TTL 的旧文件应被清理');
+      const gif = Buffer.from('GIF89a', 'ascii');
+      const [gifRef] = await attachments.saveImages([{ data: new Uint8Array(gif), mediaType: 'image/gif' }]);
+      assert.equal(attachments.read(gifRef!.attachmentId)?.mediaType, 'image/gif');
+      assert.ok(ref !== undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('attachments：内存淘汰 / 新实例仍可从磁盘按哈希回读，非法 id 不碰磁盘', async () => {

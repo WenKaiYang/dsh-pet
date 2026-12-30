@@ -82,6 +82,16 @@ describe('agentNode —— 代操作确认 / 进度 / 结果', () => {
     const rt = { h, t: (key: string) => key } as never;
     const unavailable = agentNode(rt, makeState({ available: false, unavailableReason: 'cua-unavailable' }, []));
     assert.ok(JSON.stringify(unavailable).includes('agentUnavailableCua'));
+    const cases: Array<[string, string]> = [
+      ['host-api-unavailable', 'agentUnavailableHost'],
+      ['local-model-unavailable', 'agentUnavailableModel'],
+      ['local-controller', 'agentUnavailableController'],
+      ['local-unavailable', 'agentUnavailableLocal'],
+    ];
+    for (const [reason, key] of cases) {
+      const tree = agentNode(rt, makeState({ available: false, unavailableReason: reason }, []));
+      assert.ok(JSON.stringify(tree).includes(key), `${reason} 应映射到 ${key}`);
+    }
     const last = agentNode(rt, makeState({ last: { result: 'error', reason: 'sensitive-app', at: 1 } }, []));
     assert.ok(JSON.stringify(last).includes('agentLastSensitive'));
   });

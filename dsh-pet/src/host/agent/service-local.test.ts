@@ -220,7 +220,7 @@ describe('agent/service —— 独立模式本地执行器路径', () => {
     }
   });
 
-  test('允许本任务：本地模式确认后同一进程内后续委托免确认', async () => {
+  test('允许本任务：独立模式无会话边界，后续委托仍需确认', async () => {
     let runs = 0;
     const executor: LocalAgentExecutor = {
       available: () => true,
@@ -239,8 +239,41 @@ describe('agent/service —— 独立模式本地执行器路径', () => {
       await waitUntil(() => snapshotOf(h.state).phase === 'idle' && runs === 1);
       const second = await h.delegator.request('任务二');
       assert.ok(second.ok);
-      assert.equal(second.phase, 'running');
-      await waitUntil(() => snapshotOf(h.state).phase === 'idle' && runs === 2);
+      assert.equal(second.phase, 'confirming', '本地模式不得因上次选择「允许本任务」自动放行');
+      assert.equal(runs, 1);
+      await h.delegator.decide(second.requestId, 'reject');
+      await waitUntil(() => snapshotOf(h.state).phase === 'idle');
+      assert.equal(runs, 1);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('预检进行中并发提交第二笔：被拒绝，不覆盖第一笔确认卡', async () => {
+    const probe = deferred<{ ok: boolean; reason: string; message?: string }>();
+    let probes = 0;
+    const executor: LocalAgentExecutor = {
+      available: () => true,
+      unavailableReason: () => '',
+      probe: () => {
+        probes += 1;
+        return probe.promise;
+      },
+      run: async () => ({ result: 'done', reason: 'completed' }),
+    };
+    const h = makeLocalHarness(executor);
+    try {
+      const first = h.delegator.request('任务一');
+      const second = await h.delegator.request('任务二');
+      assert.equal(second.ok, false);
+      if (!second.ok) assert.match(second.message, /已有一个委托/);
+      assert.equal(probes, 1);
+      probe.resolve({ ok: true, reason: '' });
+      const reply = await first;
+      assert.ok(reply.ok);
+      assert.equal(reply.phase, 'confirming');
+      assert.equal(snapshotOf(h.state).requestId, reply.requestId);
+      await h.delegator.cancel();
     } finally {
       h.cleanup();
     }

@@ -82,6 +82,9 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
 
   let portWaitAttempts = 0;
 
+  /** 已确认 webServer 无 TCP 载体（如 DSH Desktop pipe）：后续重启不再重复等待 5s 上限。 */
+  let portlessConfirmed = false;
+
   const inProcessHost = process.env.DSH_PET_IN_PROCESS === '1';
 
   const launchHelper = (electronPath: string | undefined): void => {
@@ -89,7 +92,7 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
     if (helper || disposed) return;
     // 无桌面宠物时：只有「桌面模式曾启用过且托盘还开着」才值得为托盘常驻，否则不启动
     if (!getHasDesktopPet() && !(desktopModeEverActive && getTrayOn())) return;
-    const waitedMs = portWaitAttempts * HELPER_PORT_RETRY_MS;
+    const waitedMs = portlessConfirmed ? HELPER_PORT_WAIT_LIMIT_MS : portWaitAttempts * HELPER_PORT_RETRY_MS;
     const endpoint = resolveHelperEndpoint(ctx.webServer, waitedMs);
     if (endpoint.kind === 'wait') {
       // webServer 可能尚未完成监听（OS 分配端口时 port 短暂为 0）：延迟重试；
@@ -113,6 +116,7 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
       return;
     }
     portWaitAttempts = 0;
+    portlessConfirmed = endpoint.portless;
     if (endpoint.portless) {
       log.warn(
         `[dsh-pet] webServer 端口持续为 0（已等待 ${HELPER_PORT_WAIT_LIMIT_MS / 1000}s），` +

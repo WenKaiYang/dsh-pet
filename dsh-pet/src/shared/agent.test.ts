@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { agentBaseOfChatUrl, emptyAgentSnapshot, readAgentSnapshot } from './agent.ts';
+import { agentBaseOfChatUrl, agentUnavailableText, emptyAgentSnapshot, readAgentSnapshot } from './agent.ts';
 
 describe('shared/agent —— 状态收窄与地址推导', () => {
   test('合法快照完整读回；坏字段回落安全默认', () => {
@@ -39,6 +39,15 @@ describe('shared/agent —— 状态收窄与地址推导', () => {
     assert.equal(weird.progress, null);
     assert.equal(readAgentSnapshot(null), null);
     assert.equal(readAgentSnapshot([]), null);
+  });
+
+  test('不可用原因码映射为可读说明：独立模式三种原因与 DSH 回落', () => {
+    assert.match(agentUnavailableText('host-api-unavailable'), /宿主会话接口/);
+    assert.match(agentUnavailableText('local-model-unavailable'), /AI 设置/);
+    assert.match(agentUnavailableText('local-controller'), /本地控制组件启动失败/);
+    assert.match(agentUnavailableText('local-unavailable'), /仅支持 Windows/);
+    assert.match(agentUnavailableText('something-else'), /未启用 DSH 内置 CUA/);
+    assert.match(agentUnavailableText('cua-unavailable'), /未启用 DSH 内置 CUA/);
   });
 
   test('空快照与对话地址推导', () => {

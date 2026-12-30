@@ -9,7 +9,7 @@
 /** 委托阶段：空闲 / 等用户确认 / 已确认执行中。 */
 export type AgentPhase = 'idle' | 'confirming' | 'running';
 
-/** 确认卡片的三种选择：允许这一次 / 允许本任务（本会话后续不再询问）/ 拒绝。 */
+/** 确认卡片的三种选择：允许这一次 / 允许本任务（DSH 会话后续不再询问；独立模式仅本次）/ 拒绝。 */
 export type AgentDecision = 'once' | 'task' | 'reject';
 
 /** 终态结果类别。 */
@@ -39,7 +39,7 @@ export interface AgentLast {
 export interface AgentSnapshot {
   /** 当前宿主是否具备代操作条件（CUA + 宿主会话接口）。 */
   readonly available: boolean;
-  /** 不可用原因码：'' / cua-unavailable / host-api-unavailable。 */
+  /** 不可用原因码：'' / cua-unavailable / host-api-unavailable / local-model-unavailable / local-controller / local-unavailable。 */
   readonly unavailableReason: string;
   readonly phase: AgentPhase;
   /** 待确认 / 执行中的请求 id；空闲为 null。 */
@@ -63,6 +63,27 @@ export const AGENT_DECISIONS: readonly AgentDecision[] = ['once', 'task', 'rejec
 
 /** 合法的终态结果值。 */
 const LAST_RESULTS: readonly AgentLastResult[] = ['cancelled', 'done', 'error', 'rejected'];
+
+/**
+ * 不可用原因码 → 面向用户的中文说明（桌面 Helper 对话弹窗等无 i18n 的消费方使用）。
+ *
+ * @param reason - `sections.agent.unavailableReason`。
+ * @returns 可直接展示的说明；未知原因回落 DSH 内置 CUA 提示。
+ */
+export function agentUnavailableText(reason: string): string {
+  switch (reason) {
+    case 'host-api-unavailable':
+      return '当前环境不支持代操作（找不到宿主会话接口）';
+    case 'local-model-unavailable':
+      return '独立模式代操作需要先在 AI 设置里配置并启用模型';
+    case 'local-controller':
+      return '当前环境不支持代操作（本地控制组件启动失败，可能被安全软件拦截）';
+    case 'local-unavailable':
+      return '当前环境不支持代操作（独立模式本地控制仅支持 Windows）';
+    default:
+      return '当前环境不支持代操作（未启用 DSH 内置 CUA）';
+  }
+}
 
 /** 空快照（未启用 / 初始状态）。 */
 export function emptyAgentSnapshot(available = false, unavailableReason = ''): AgentSnapshot {

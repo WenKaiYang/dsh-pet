@@ -3,7 +3,7 @@
  *
  * 形状与宿主 `attachments` 服务的最小面一致（saveImages / imageHostPath / imageLimits）；
  * 额外提供 read() 给 standalone LLM 替身把附件引用还原成 base64。只在内存留最近若干张，
- * 旧对象文件不主动清理（位于系统临时目录，由系统回收）；不写用户数据目录。
+ * 过期文件按小时清理（位于系统临时目录）；不写用户数据目录。
  * @module dsh-pet/src/standalone/attachments
  */
 import { createHash } from 'node:crypto';
@@ -19,8 +19,15 @@ export const STANDALONE_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 /** 内存里最多保留的附件数量，超出后最旧的被移出缓存（临时文件保留，读取时回退磁盘）。 */
 const MAX_KEPT_IMAGES = 32;
 
-/** 临时文件保留时长：超过后下次启动清理（避免截图长期滞留临时目录）。 */
+/** 临时文件保留时长：超过后在周期清理中删除（避免截图长期滞留临时目录）。 */
 const FILE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** 周期清理最小间隔（ms）：长时间运行也按小时回收过期截图。 */
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+
+/** 临时目录 / 文件权限：仅当前用户可读写（Windows 上由用户目录隔离）。 */
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
 
 /** 附件 ID 形状：`sha256:` + 64 位小写 hex（与路由校验一致）。 */
 const ATTACHMENT_ID = /^sha256:[a-f0-9]{64}$/;
@@ -107,20 +114,19 @@ export function createStandaloneAttachments(options: { dir?: string } = {}): Sta
   const dir = options.dir ?? join(tmpdir(), 'dsh-pet-attachments');
   const kept = new Map<string, { mediaType: PetImageMediaType; base64: string }>();
   let dirReady: Promise<void> | undefined;
-  let pruned = false;
+  let lastPruneAt = 0;
   const ensureDir = (): Promise<void> => {
-    dirReady ??= mkdir(dir, { recursive: true }).then(() => undefined);
+    dirReady ??= mkdir(dir, { recursive: true, mode: DIR_MODE }).then(() => undefined);
     return dirReady;
   };
   const fileOf = (attachmentId: string): string => join(dir, attachmentId.slice('sha256:'.length));
 
-  /** 启动后首次落盘前清理过期临时文件（尽力而为，不影响保存）。 */
+  /** 按小时清理过期临时文件（尽力而为，不影响保存）；失败后下一次保存重试。 */
   const pruneOldFiles = (): void => {
-    if (pruned) return;
-    pruned = true;
+    const now = Date.now();
+    if (now - lastPruneAt < PRUNE_INTERVAL_MS) return;
     try {
-      mkdirSync(dir, { recursive: true });
-      const now = Date.now();
+      mkdirSync(dir, { recursive: true, mode: DIR_MODE });
       for (const name of readdirSync(dir)) {
         const path = join(dir, name);
         try {
@@ -129,8 +135,9 @@ export function createStandaloneAttachments(options: { dir?: string } = {}): Sta
           /* 单个文件被占用 / 已删：跳过 */
         }
       }
+      lastPruneAt = now;
     } catch {
-      /* 目录不可读：下次再试 */
+      /* 目录不可读：保持未清理状态，下次保存再试 */
     }
   };
 
@@ -153,7 +160,7 @@ export function createStandaloneAttachments(options: { dir?: string } = {}): Sta
         const buffer = Buffer.from(input.data);
         const attachmentId = 'sha256:' + createHash('sha256').update(buffer).digest('hex');
         const { width, height } = imageDimensionsOf(buffer, input.mediaType);
-        await writeFile(fileOf(attachmentId), buffer);
+        await writeFile(fileOf(attachmentId), buffer, { mode: FILE_MODE });
         kept.set(attachmentId, { mediaType: input.mediaType, base64: buffer.toString('base64') });
         evictOldest();
         refs.push({ attachmentId, mediaType: input.mediaType, bytes: buffer.byteLength, width, height });
@@ -171,8 +178,8 @@ export function createStandaloneAttachments(options: { dir?: string } = {}): Sta
       if (!ATTACHMENT_ID.test(attachmentId)) return undefined;
       try {
         const bytes = readFileSync(fileOf(attachmentId));
-        const mediaType: PetImageMediaType = detectMediaType(bytes);
-        if (mediaType === 'image/jpeg' || mediaType === 'image/png' || mediaType === 'image/webp') {
+        const mediaType = detectMediaType(bytes);
+        if (mediaType !== undefined) {
           const base64 = bytes.toString('base64');
           kept.set(attachmentId, { mediaType, base64 });
           evictOldest();
@@ -186,8 +193,8 @@ export function createStandaloneAttachments(options: { dir?: string } = {}): Sta
   };
 }
 
-/** 按文件头识别图片类型；未知返回占位类型（调用方只接受 jpeg / png / webp）。 */
-function detectMediaType(bytes: Buffer): PetImageMediaType {
+/** 按文件头识别图片类型；未知返回 undefined（模型侧再按白名单拒绝）。 */
+function detectMediaType(bytes: Buffer): PetImageMediaType | undefined {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
     return 'image/png';
   }
@@ -199,5 +206,6 @@ function detectMediaType(bytes: Buffer): PetImageMediaType {
   ) {
     return 'image/webp';
   }
-  return 'image/gif';
+  if (bytes.length >= 6 && bytes.subarray(0, 3).toString('ascii') === 'GIF') return 'image/gif';
+  return undefined;
 }

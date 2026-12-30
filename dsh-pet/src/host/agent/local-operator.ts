@@ -420,7 +420,12 @@ export function createLocalOperator(deps: LocalOperatorDeps): LocalAgentExecutor
         } catch {
           app = '';
         }
-        if (app !== '' && isSensitiveDelegationApp(app)) {
+        // 读不到前台应用时无法确认安全（可能正停在密码管理器上），按不可验证中止，不截屏不执行。
+        if (app === '') {
+          log.warn('[dsh-pet] 本地代操作无法确认前台应用，已中止');
+          return { result: 'error', reason: 'foreground-unavailable' };
+        }
+        if (isSensitiveDelegationApp(app)) {
           hooks.onSensitiveApp(app);
           return { result: 'error', reason: 'sensitive-app', app };
         }
@@ -489,29 +494,30 @@ export function createLocalOperator(deps: LocalOperatorDeps): LocalAgentExecutor
           lastActionSig = signature;
         }
         const method = methodOf(action);
-        // 观察到决定执行之间前台可能已经切换：动作前再验一次，变化就放弃这一步并回到新截图。
+        // 观察到决定执行之间前台可能已经切换：动作前再验一次，变化或读不到就放弃这一步并回到新截图。
         if (action.type !== 'wait') {
           let currentApp = '';
           try {
             currentApp = await desktop.foregroundApp();
           } catch {
-            /* 读不到前台：不做切换判定，继续按上次观察执行 */
+            /* 读不到前台：保持空串，下面按不可验证中止 */
           }
-          if (currentApp !== '' && isSensitiveDelegationApp(currentApp)) {
+          if (currentApp === '') {
+            log.warn('[dsh-pet] 本地代操作动作前无法确认前台应用，已中止');
+            return { result: 'error', reason: 'foreground-unavailable', ...(app ? { app } : {}) };
+          }
+          if (isSensitiveDelegationApp(currentApp)) {
             hooks.onSensitiveApp(currentApp);
             return { result: 'error', reason: 'sensitive-app', app: currentApp };
           }
-          if (app !== '' && currentApp !== '' && currentApp !== app) {
+          if (currentApp !== app) {
             staleSteps += 1;
             history.push(`- 观察后前台应用已从 ${app} 变为 ${currentApp}，已放弃上一步动作，请基于最新截图重新判断`);
             if (staleSteps >= 3) return { result: 'error', reason: 'focus-changed', ...(app ? { app } : {}) };
             continue;
           }
         }
-        const narrated =
-          action.type === 'wait'
-            ? { text: '想一下' }
-            : narrateOperation(method, inputOf(action), app === '' ? undefined : app);
+        const narrated = action.type === 'wait' ? { text: '想一下' } : narrateOperation(method, inputOf(action), app);
         hooks.onProgress({ action: method, app, label: narrated.text });
         try {
           if (action.type === 'wait') {

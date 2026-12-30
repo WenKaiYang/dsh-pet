@@ -62,6 +62,13 @@ function prepareContent(content: unknown, resolveImage: StandaloneImageResolver)
       const id = typeof attachment?.attachmentId === 'string' ? attachment.attachmentId : '';
       const resolved = id === '' ? undefined : resolveImage(id);
       if (resolved === undefined) throw new Error('Standalone AI image attachment not found.');
+      if (
+        resolved.mediaType !== 'image/jpeg' &&
+        resolved.mediaType !== 'image/png' &&
+        resolved.mediaType !== 'image/webp'
+      ) {
+        throw new Error(`Standalone AI does not support ${resolved.mediaType} images.`);
+      }
       hasImage = true;
       parts.push({ type: 'image', mediaType: resolved.mediaType, data: resolved.data });
     }

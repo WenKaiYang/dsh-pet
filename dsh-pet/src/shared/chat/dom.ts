@@ -4,6 +4,7 @@
  * @module dsh-pet/src/shared/chat/dom
  */
 import {
+  agentUnavailableText,
   cancelAgentTask,
   decideAgentTask,
   emptyAgentSnapshot,
@@ -277,10 +278,7 @@ export function createChatDom(
       agentPanel.hidden = false;
       const text = document.createElement('div');
       text.className = 'dsh-pet-chat-agent-text';
-      text.textContent =
-        a.unavailableReason === 'host-api-unavailable'
-          ? '当前环境不支持代操作（找不到宿主会话接口）'
-          : '当前环境不支持代操作（未启用 DSH 内置 CUA）';
+      text.textContent = agentUnavailableText(a.unavailableReason);
       agentPanel.append(text);
       return;
     }

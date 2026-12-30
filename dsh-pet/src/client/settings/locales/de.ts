@@ -33,6 +33,7 @@ export const de: Record<Key, string> = {
   'shortcut.capture': 'Bildschirmfoto in den Chat',
   'shortcut.position': 'Position wählen',
   'shortcut.observe': 'Desktop-Beobachtung pausieren / fortsetzen',
+  'shortcut.agentStop': 'Delegierte Ausführung stoppen',
   shortcutCardTitle: 'Tastenkürzel',
   shortcutCardHint: 'Pet-Tastenkürzel und globale Tastenkürzel.',
   shortcutRowChat: 'Chat öffnen',
@@ -46,6 +47,7 @@ export const de: Record<Key, string> = {
   shortcutRowPosition: 'Position wählen',
   shortcutRowDisplay: 'Anzeigeposition',
   shortcutRowObserve: 'Desktop-Beobachtung',
+  shortcutRowAgentStop: 'Delegation stoppen',
   shortcutRowSidebar: 'Seitenleisten-Chat öffnen',
   shortcutGroupPet: 'Pet-Tastenkürzel',
   shortcutGroupPetHint:

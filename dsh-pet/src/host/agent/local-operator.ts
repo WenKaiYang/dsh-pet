@@ -537,6 +537,10 @@ export function createLocalOperator(deps: LocalOperatorDeps): LocalAgentExecutor
           const message = e instanceof Error ? e.message : String(e);
           log.warn(`[dsh-pet] 本地代操作执行失败 action=${method}：${message}`);
           history.push(historyLine(action, thought, `失败：${message.slice(0, 80)}`));
+          // 提权窗口 / UIPI 拦截：后续动作大概率同样失败，直接给出可读原因并中止。
+          if (/access is denied|access denied|拒绝访问|权限不足|0x80070005|uipi/i.test(message)) {
+            return { result: 'error', reason: 'input-blocked', ...(app ? { app } : {}) };
+          }
         }
         if (hooks.signal.aborted) return { result: 'cancelled', reason: 'user', ...(app ? { app } : {}) };
         await waitAbortable(ACTION_SETTLE_MS, hooks.signal);

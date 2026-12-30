@@ -33,6 +33,7 @@ export const ja: Record<Key, string> = {
   'shortcut.capture': 'スクリーンショットを会話へ',
   'shortcut.position': '位置を指定',
   'shortcut.observe': 'デスクトップ観察の一時停止 / 再開',
+  'shortcut.agentStop': '代行操作を停止',
   shortcutCardTitle: 'ショートカット',
   shortcutCardHint: 'ペットのショートカットとグローバルショートカット。',
   shortcutRowChat: '会話を開く',
@@ -46,6 +47,7 @@ export const ja: Record<Key, string> = {
   shortcutRowPosition: '位置を指定',
   shortcutRowDisplay: '表示位置',
   shortcutRowObserve: 'デスクトップ観察',
+  shortcutRowAgentStop: '代行操作を停止',
   shortcutRowSidebar: 'サイドバーの会話を開く',
   shortcutGroupPet: 'ペットのショートカット',
   shortcutGroupPetHint:

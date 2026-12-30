@@ -359,6 +359,29 @@ describe('local-operator —— 执行循环', () => {
     assert.deepEqual(desktop.actions, []);
   });
 
+  test('输入被 UIPI / 提权窗口拦截：立刻中止并报 input-blocked', async () => {
+    let executed = 0;
+    const llmSeen: Array<Record<string, unknown>> = [];
+    const desktop = fakeDesktop({
+      execute: async () => {
+        executed += 1;
+        throw new Error('SendInput failed: Access is denied.');
+      },
+    });
+    const operator = createLocalOperator({
+      ai: { isReady: () => true },
+      desktop,
+      attachments,
+      ctx: ctxOf(fakeLlm(['{"action":{"type":"click","x":10,"y":10}}', '{"action":{"type":"done"}}'], llmSeen)),
+      log,
+      maxSteps: 4,
+    });
+    const outcome = await operator.run('任务', hooksOf().hooks);
+    assert.deepEqual([outcome.result, outcome.reason], ['error', 'input-blocked']);
+    assert.equal(executed, 1, '命中权限拦截后不再重试后续动作');
+    assert.equal(llmSeen.length, 1);
+  });
+
   test('控制器预检失败：如实报 controller 不可用，run 不截屏也不执行动作', async () => {
     let captured = 0;
     const desktop = fakeDesktop({

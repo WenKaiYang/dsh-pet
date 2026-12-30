@@ -342,8 +342,10 @@ ctx.on('cua/operation-prepare', async (event) => { /* parallel：≤ 2s 内完�
 
 - [x] 多显示器与混合 DPI：控制器改截 `SystemInformation.VirtualScreen`，输入坐标按虚拟屏幕原点偏移；进程优先 per-monitor DPI v2，失败回落 `SetProcessDPIAware`
 - [ ] 视觉模型独立配置（`agentModel`）与视觉能力预检，避免把纯文本模型配给本地代操作
-- [ ] 全局急停（全局快捷键 / 托盘「立即停止代操作」）与常驻「代操作中」标识
-- [ ] 风险扩展：UAC 安全桌面 / 登录支付删除确认弹窗识别直接 `fail`；提升权限窗口 `SendInput` 失败给出可读原因
+- [x] 全局急停：托盘「停止代操作」+ DSH 全局快捷键（默认 `Ctrl+Shift+X`，可改绑）
+- [ ] 常驻「代操作中」标识
+- [x] 风险扩展：UAC / 锁屏 / 安全中心前台命中直接拒绝；提权窗口 `SendInput` 被拒（UIPI）中止并给出 `input-blocked` 原因
+- [ ] 登录 / 支付 / 删除确认等更高风险动作的额外确认策略
 - [ ] 长文本 / 中文输入剪贴板粘贴回退；单步 token / 耗时 / 截图数结构化日志
 
 ### 第 3 批 · 质量与体验深化

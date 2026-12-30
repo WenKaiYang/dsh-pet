@@ -14,6 +14,7 @@ import { petBridge } from '../../settings/bridge.ts';
 import { keycapOf, type ShortcutHost } from '../../app-shortcut.ts';
 import { registerPetChatHandle } from './registry.ts';
 import {
+  PET_AGENT_STOP_COMMAND_ID,
   PET_CAPTURE_COMMAND_ID,
   PET_FLOAT_COMMAND_ID,
   PET_HEAR_COMMAND_ID,
@@ -88,8 +89,8 @@ afterEach(() => {
 /** 默认组合，与源码里的绑定同源；测试只用于断言兜底文案。 */
 const FLOAT_DEFAULT_KEYCAP = keycapOf({ code: 'KeyL', modifiers: ['primary', 'shift'] });
 
-describe('registerPetCardShortcuts —— 桌宠卡片的五条命令', () => {
-  test('注册五条命令，键位分别是 Ctrl+Shift+L / M / S / G / O', () => {
+describe('registerPetCardShortcuts —— 桌宠卡片的六条命令', () => {
+  test('注册六条命令，键位分别是 Ctrl+Shift+L / M / S / G / O / X', () => {
     const { host, commands } = makeHost();
     registerPetCardShortcuts(host, (key) => key);
     assert.deepEqual(
@@ -100,6 +101,7 @@ describe('registerPetCardShortcuts —— 桌宠卡片的五条命令', () => {
         PET_CAPTURE_COMMAND_ID,
         PET_POSITION_COMMAND_ID,
         PET_OBSERVE_COMMAND_ID,
+        PET_AGENT_STOP_COMMAND_ID,
       ].sort(),
     );
     assert.deepEqual(commands.get(PET_FLOAT_COMMAND_ID)?.defaults['web:windows'], {
@@ -122,6 +124,10 @@ describe('registerPetCardShortcuts —— 桌宠卡片的五条命令', () => {
       code: 'KeyO',
       modifiers: ['primary', 'shift'],
     });
+    assert.deepEqual(commands.get(PET_AGENT_STOP_COMMAND_ID)?.defaults['web:windows'], {
+      code: 'KeyX',
+      modifiers: ['primary', 'shift'],
+    });
   });
 
   test('标题取的是传进来的翻译键', () => {
@@ -132,6 +138,7 @@ describe('registerPetCardShortcuts —— 桌宠卡片的五条命令', () => {
     assert.equal(commands.get(PET_CAPTURE_COMMAND_ID)?.label(), 'T:shortcut.capture');
     assert.equal(commands.get(PET_POSITION_COMMAND_ID)?.label(), 'T:shortcut.position');
     assert.equal(commands.get(PET_OBSERVE_COMMAND_ID)?.label(), 'T:shortcut.observe');
+    assert.equal(commands.get(PET_AGENT_STOP_COMMAND_ID)?.label(), 'T:shortcut.agentStop');
   });
 
   test('按「打开对话」→ 作用在登记的那只宠物上', () => {

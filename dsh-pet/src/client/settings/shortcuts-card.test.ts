@@ -53,6 +53,7 @@ const REBOUND: Row[] = [
   { id: 'pet-chat.capture', keys: ['Ctrl', '+', 'Alt', '+', 'Y'] },
   { id: 'pet.position', keys: ['Ctrl', '+', 'Alt', '+', 'W'] },
   { id: 'pet.observe', keys: ['Ctrl', '+', 'Alt', '+', 'B'] },
+  { id: 'pet.agent.stop', keys: ['Ctrl', '+', 'Alt', '+', 'Z'] },
 ];
 
 /** 默认组合：目录里没有这一行时的兜底文案。 */
@@ -62,6 +63,7 @@ const HEAR_DEFAULT = keycapOf({ code: 'KeyM', modifiers: ['primary', 'shift'] })
 const CAPTURE_DEFAULT = keycapOf({ code: 'KeyS', modifiers: ['primary', 'shift'] });
 const POSITION_DEFAULT = keycapOf({ code: 'KeyG', modifiers: ['primary', 'shift'] });
 const OBSERVE_DEFAULT = keycapOf({ code: 'KeyO', modifiers: ['primary', 'shift'] });
+const AGENT_STOP_DEFAULT = keycapOf({ code: 'KeyX', modifiers: ['primary', 'shift'] });
 
 /** 摊平节点树，把所有文本片段收成数组。 */
 function texts(node: unknown): string[] {
@@ -103,6 +105,7 @@ describe('ShortcutsCard —— 快捷键卡', () => {
     assert.ok(text.includes('Ctrl+Alt+Y'), '截图用改绑后的键');
     assert.ok(text.includes('Ctrl+Alt+W'), '指定位置用改绑后的键');
     assert.ok(text.includes('Ctrl+Alt+B'), '桌面观察用改绑后的键');
+    assert.ok(text.includes('Ctrl+Alt+Z'), '停止代操作用改绑后的键');
     assert.ok(text.includes('Ctrl+Alt+J'), '侧栏对话用改绑后的键');
   });
 
@@ -113,6 +116,7 @@ describe('ShortcutsCard —— 快捷键卡', () => {
     assert.ok(text.includes(CAPTURE_DEFAULT), '截图');
     assert.ok(text.includes(POSITION_DEFAULT), '指定位置');
     assert.ok(text.includes(OBSERVE_DEFAULT), '桌面观察');
+    assert.ok(text.includes(AGENT_STOP_DEFAULT), '停止代操作');
     assert.ok(text.includes(CHAT_DEFAULT), '侧栏对话');
   });
 
@@ -143,6 +147,7 @@ describe('ShortcutsCard —— 快捷键卡', () => {
       'shortcutRowDisplay',
       'shortcutRowPosition',
       'shortcutRowObserve',
+      'shortcutRowAgentStop',
       'shortcutRowSidebar',
     ]) {
       assert.ok(text.includes(key), key + ' 应该出现');

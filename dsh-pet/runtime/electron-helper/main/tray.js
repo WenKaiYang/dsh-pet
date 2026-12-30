@@ -190,6 +190,12 @@ function createTray({
       }
       await refreshTray();
     }
+    /** 托盘急停：无论确认中还是执行中都按同一取消接口收口（空闲时是无害的幂等返回）。 */
+    function stopAgent() {
+      hostRequest('POST', petRoute + '/agent/cancel', '{}').catch((e) => {
+        console.error('[dsh-pet-desktop-helper] tray agent cancel failed:', String(e && e.message ? e.message : e));
+      });
+    }
     const canQuit = await canQuitSelf();
     // 只给独立应用：bridge 下 helper 由宿主拉起，自己起来会被存活检查判死。
     // 三个平台都有自己的落地方式：win/mac 用系统登录项，Linux 用 XDG autostart 条目。
@@ -240,6 +246,7 @@ function createTray({
         click: () => traySetPetDisplay(pet.id, toggleDisplay(pet.display)),
       })),
       { label: '观察桌面', type: 'checkbox', checked: observeEnabled, click: () => void toggleObserve() },
+      { label: '停止代操作', click: stopAgent },
       ...(appItems.length ? [{ type: 'separator' }, ...appItems] : []),
     ]);
   }

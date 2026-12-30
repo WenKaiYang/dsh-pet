@@ -1,5 +1,5 @@
 /**
- * 桌宠卡片的应用级快捷键：开关弹窗、开关录音、截图、指定位置、暂停/恢复桌面观察。
+ * 桌宠卡片的应用级快捷键：开关弹窗、开关录音、截图、指定位置、暂停/恢复桌面观察、停止代操作。
  *
  * 都作用于「主配置第一只」宠物（见 card/registry），不看鼠标在哪——这正是「全局」的意思。
  * 弹窗那条是开关：同一个键再按一次必须关掉，不能只是把焦点塞回输入框。
@@ -28,6 +28,8 @@ export const PET_CAPTURE_COMMAND_ID = 'pet-chat.capture';
 export const PET_POSITION_COMMAND_ID = 'pet.position';
 /** 暂停 / 恢复桌面观察的命令 id。 */
 export const PET_OBSERVE_COMMAND_ID = 'pet.observe';
+/** 立即停止当前代操作委托的命令 id。 */
+export const PET_AGENT_STOP_COMMAND_ID = 'pet.agent.stop';
 
 /** 弹窗键位：主修饰键 + Shift + L。T 在浏览器里被「恢复标签页」占用，L 两端都空着。 */
 const FLOAT_BINDING = { code: 'KeyL', modifiers: ['primary', 'shift'] } as const;
@@ -39,9 +41,11 @@ const CAPTURE_BINDING = { code: 'KeyS', modifiers: ['primary', 'shift'] } as con
 const POSITION_BINDING = { code: 'KeyG', modifiers: ['primary', 'shift'] } as const;
 /** 观察总开关键位：主修饰键 + Shift + O（observe）。 */
 const OBSERVE_BINDING = { code: 'KeyO', modifiers: ['primary', 'shift'] } as const;
+/** 停止代操作键位：主修饰键 + Shift + X（X = stop），与现有五条不冲突。 */
+const AGENT_STOP_BINDING = { code: 'KeyX', modifiers: ['primary', 'shift'] } as const;
 
-/** 设置页要列出的五条命令。 */
-export type PetShortcutKey = 'chat' | 'hear' | 'capture' | 'position' | 'observe';
+/** 设置页要列出的六条命令。 */
+export type PetShortcutKey = 'chat' | 'hear' | 'capture' | 'position' | 'observe' | 'agentStop';
 
 /** 命令 id 与默认键位：注册与展示都从这里取，不写第二份。 */
 const COMMANDS: Readonly<Record<PetShortcutKey, { readonly id: string; readonly binding: ShortcutBinding }>> = {
@@ -50,6 +54,7 @@ const COMMANDS: Readonly<Record<PetShortcutKey, { readonly id: string; readonly 
   capture: { id: PET_CAPTURE_COMMAND_ID, binding: CAPTURE_BINDING },
   position: { id: PET_POSITION_COMMAND_ID, binding: POSITION_BINDING },
   observe: { id: PET_OBSERVE_COMMAND_ID, binding: OBSERVE_BINDING },
+  agentStop: { id: PET_AGENT_STOP_COMMAND_ID, binding: AGENT_STOP_BINDING },
 };
 
 /**
@@ -66,15 +71,21 @@ export function petShortcutKeycap(ctx: ShortcutHost, key: PetShortcutKey): strin
 
 /** 取标题的键；调用方传 `t` 的薄封装即可。 */
 export type ShortcutLabel = (
-  key: 'shortcut.capture' | 'shortcut.chat' | 'shortcut.hear' | 'shortcut.position' | 'shortcut.observe',
+  key:
+    | 'shortcut.capture'
+    | 'shortcut.chat'
+    | 'shortcut.hear'
+    | 'shortcut.position'
+    | 'shortcut.observe'
+    | 'shortcut.agentStop',
 ) => string;
 
 /**
- * 注册桌宠卡片的五条快捷键。
+ * 注册桌宠卡片的六条快捷键。
  *
  * @param ctx - 客户端上下文（只用到软取）。
  * @param label - 取标题；惰性求值，切语言后重算。
- * @returns 注销函数：五条一起摘。
+ * @returns 注销函数：六条一起摘。
  */
 export function registerPetCardShortcuts(ctx: ShortcutHost, label: ShortcutLabel): { dispose: () => void } {
   const float = registerAppShortcut(ctx, {
@@ -109,6 +120,14 @@ export function registerPetCardShortcuts(ctx: ShortcutHost, label: ShortcutLabel
       void postAction(ROUTE_PATH + '/observe/toggle');
     },
   });
+  const agentStop = registerAppShortcut(ctx, {
+    id: COMMANDS.agentStop.id,
+    label: () => label('shortcut.agentStop'),
+    binding: COMMANDS.agentStop.binding,
+    run: () => {
+      void postAction(ROUTE_PATH + '/agent/cancel');
+    },
+  });
   return {
     dispose: () => {
       float.dispose();
@@ -116,6 +135,7 @@ export function registerPetCardShortcuts(ctx: ShortcutHost, label: ShortcutLabel
       capture.dispose();
       position.dispose();
       observe.dispose();
+      agentStop.dispose();
     },
   };
 }

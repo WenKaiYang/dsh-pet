@@ -34,6 +34,7 @@ export const es: Record<Key, string> = {
   'shortcut.capture': 'Captura de pantalla al chat',
   'shortcut.position': 'Elegir posición',
   'shortcut.observe': 'Pausar / reanudar la observación de escritorio',
+  'shortcut.agentStop': 'Detener operación delegada',
   shortcutCardTitle: 'Atajos',
   shortcutCardHint: 'Atajos de la mascota y atajos globales.',
   shortcutRowChat: 'Abrir chat',
@@ -47,6 +48,7 @@ export const es: Record<Key, string> = {
   shortcutRowPosition: 'Elegir posición',
   shortcutRowDisplay: 'Posición de visualización',
   shortcutRowObserve: 'Observación de escritorio',
+  shortcutRowAgentStop: 'Detener delegación',
   shortcutRowSidebar: 'Abrir el chat lateral',
   shortcutGroupPet: 'Atajos de la mascota',
   shortcutGroupPetHint:

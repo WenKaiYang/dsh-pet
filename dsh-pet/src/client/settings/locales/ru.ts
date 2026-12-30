@@ -33,6 +33,7 @@ export const ru: Record<Key, string> = {
   'shortcut.capture': 'Снимок экрана в чат',
   'shortcut.position': 'Выбрать позицию',
   'shortcut.observe': 'Пауза / возобновление наблюдения за рабочим столом',
+  'shortcut.agentStop': 'Остановить делегированную операцию',
   shortcutCardTitle: 'Горячие клавиши',
   shortcutCardHint: 'Горячие клавиши питомца и глобальные.',
   shortcutRowChat: 'Открыть чат',
@@ -46,6 +47,7 @@ export const ru: Record<Key, string> = {
   shortcutRowPosition: 'Выбрать позицию',
   shortcutRowDisplay: 'Позиция показа',
   shortcutRowObserve: 'Наблюдение за рабочим столом',
+  shortcutRowAgentStop: 'Остановить делегирование',
   shortcutRowSidebar: 'Открыть чат в панели',
   shortcutGroupPet: 'Клавиши питомца',
   shortcutGroupPetHint:

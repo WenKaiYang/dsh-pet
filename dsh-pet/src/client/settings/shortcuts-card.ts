@@ -40,6 +40,8 @@ interface GlobalKeycaps {
   readonly position: string;
   /** 暂停 / 恢复桌面观察。 */
   readonly observe: string;
+  /** 停止当前代操作委托。 */
+  readonly agentStop: string;
   /** 打开右侧栏对话面板。 */
   readonly sidebar: string;
 }
@@ -52,6 +54,7 @@ function readKeycaps(ctx: ShortcutHost): GlobalKeycaps {
     capture: petShortcutKeycap(ctx, 'capture'),
     position: petShortcutKeycap(ctx, 'position'),
     observe: petShortcutKeycap(ctx, 'observe'),
+    agentStop: petShortcutKeycap(ctx, 'agentStop'),
     sidebar: petChatShortcutKeycap(ctx),
   };
 }
@@ -116,6 +119,7 @@ export function makeShortcutsCard(rt: SettingsRuntime, ctx: ShortcutHost): Funct
             row('shortcutRowCapture', keycaps.capture),
             row('shortcutRowPosition', keycaps.position),
             row('shortcutRowObserve', keycaps.observe),
+            row('shortcutRowAgentStop', keycaps.agentStop),
             row('shortcutRowSidebar', keycaps.sidebar),
           ],
         }),

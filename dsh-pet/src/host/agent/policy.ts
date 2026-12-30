@@ -20,6 +20,12 @@ const EXTRA_SENSITIVE_KEYWORDS: readonly string[] = [
   'credential',
   '密码管理器',
   '密码管理',
+  // Windows 提权 / 锁屏 / 安全中心等系统安全界面：前台命中直接中止，不尝试操作。
+  'consent',
+  'logonui',
+  'lockapp',
+  'securityhealth',
+  'credentialui',
 ];
 
 /** 应用名归一化。 */

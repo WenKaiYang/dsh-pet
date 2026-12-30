@@ -233,6 +233,7 @@ describe('buildSaveBody —— 请求体字段', () => {
       chatAnimationEnabled: false,
       confineToScreen: false,
       alwaysOnTop: true,
+      showInTaskbar: true,
       trayEnabled: true,
       voiceEnabled: true,
       voiceName: 'zh-CN-XiaoyiNeural',
@@ -270,6 +271,7 @@ describe('buildSaveBody —— 请求体字段', () => {
       'observe',
       'pets',
       'physics',
+      'showInTaskbar',
       'speechProvider',
       'trayEnabled',
       'voiceEnabled',
@@ -293,6 +295,7 @@ describe('buildSaveBody —— 请求体字段', () => {
       chatAnimationEnabled: true,
       confineToScreen: true,
       alwaysOnTop: false,
+      showInTaskbar: false,
       trayEnabled: false,
       physics: { gravity: 3 },
       whisperModel: { provider: 'a', model: 'b' },
@@ -306,5 +309,6 @@ describe('buildSaveBody —— 请求体字段', () => {
     assert.deepEqual(body.physics, { gravity: 3 });
     assert.equal(body.notificationsEnabled, false);
     assert.equal(body.alwaysOnTop, false);
+    assert.equal(body.showInTaskbar, false);
   });
 });

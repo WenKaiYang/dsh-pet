@@ -283,6 +283,9 @@ export function topFieldValid(key: string, value: unknown): boolean {
     case 'observe':
       // 桌面观察配置段（顶层全局）：与读取侧同一份严格解析，非法整段拒绝保存
       return parseObserveConfig(value) !== null;
+    case 'showInTaskbar':
+      // 在任务栏显示桌宠窗口（main 条目顶层；只认 main，pet pack 不单独覆盖）
+      return typeof value === 'boolean';
     case 'animations':
       return animationsValid(value);
     case 'menu':

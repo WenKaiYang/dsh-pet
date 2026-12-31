@@ -212,6 +212,13 @@ Object.assign(PetSprite.prototype, {
     this.observeBadge.dataset.active = '0';
     this.observeBadge.style.display = 'none';
     this.observeBadge.setAttribute('aria-hidden', 'true');
+    // 代操作中常驻标识：确认 / 执行期间仅第一个桌面窗口显示（见 events.js applyAgentLeaf）。
+    this.agentBadge = document.createElement('div');
+    this.agentBadge.className = 'pet-agent-badge';
+    this.agentBadge.textContent = '🤖 代操作中';
+    this.agentBadge.dataset.phase = 'idle';
+    this.agentBadge.style.display = 'none';
+    this.agentBadge.setAttribute('aria-hidden', 'true');
 
     stage.appendChild(this.videoA);
     stage.appendChild(this.videoB);
@@ -219,6 +226,7 @@ Object.assign(PetSprite.prototype, {
     this.el.appendChild(this.bubble);
     this.el.appendChild(this.tip);
     this.el.appendChild(this.observeBadge);
+    this.el.appendChild(this.agentBadge);
     this.el.appendChild(stage);
     rootEl.appendChild(this.el);
     this.position();

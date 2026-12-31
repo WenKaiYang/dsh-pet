@@ -413,6 +413,27 @@
         opacity: 0.8;
         white-space: nowrap;
       }
+      /* 代操作中常驻标识：仅第一个桌面窗口显示；纯展示不抢命中。 */
+      .pet-agent-badge {
+        position: absolute;
+        left: calc(var(--pet-size, 462px) * 0.02);
+        top: calc(var(--pet-size, 462px) * 0.15);
+        z-index: 4;
+        pointer-events: none;
+        padding: calc(var(--pet-size, 462px) * 0.012) calc(var(--pet-size, 462px) * 0.028);
+        border-radius: 999px;
+        background: rgba(255, 244, 224, 0.9);
+        color: #7a4a00;
+        font-size: max(11px, calc(var(--pet-size, 462px) * 0.028));
+        line-height: 1.4;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        opacity: 0.88;
+        white-space: nowrap;
+      }
+      .pet-agent-badge[data-phase='confirming'] {
+        background: rgba(255, 232, 204, 0.94);
+        color: #9a4a00;
+      }
       /* 配置错误提示（大声报错，不做静默兜底）：配置缺失/非法时显示，每 5s 自动重试 */
       .pet-error {
         position: fixed;

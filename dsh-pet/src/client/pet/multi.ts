@@ -29,6 +29,7 @@ import {
 import { fontStackOf } from '../../shared/fonts.ts';
 import { postAction } from '../../shared/state.ts';
 import { readObserveState, type ObserveStateView } from '../../shared/observe.ts';
+import { readAgentSnapshot } from '../../shared/agent.ts';
 import type { Pet } from '../../shared/types.ts';
 import type { BalanceState } from '../../shared/balance/index.ts';
 import type {
@@ -113,6 +114,8 @@ export function createPetMulti(
     const [workStatusTick, setWorkStatusTick] = useState(0);
     // 桌面观察状态：开启时在页面左下角挂一个常驻「观察中」标识（点击即暂停）。
     const [observe, setObserve] = useState<ObserveStateView | null>(null);
+    // 代操作状态：确认中 / 执行中显示常驻标识，点一下即可停止。
+    const [agentPhase, setAgentPhase] = useState<'idle' | 'confirming' | 'running'>('idle');
     // 说话：容器把 pets.<id>.say 按宠物分发给对应 PetCard。
 
     // 字体族写到 documentElement：对话窗与得分弹窗挂在 body 下，继承不到宠物根容器。
@@ -265,6 +268,11 @@ export function createPetMulti(
           case 'observe':
             setObserve(readObserveState(leaf.data));
             return;
+          case 'agent': {
+            const snap = readAgentSnapshot(leaf.data);
+            setAgentPhase(snap === null ? 'idle' : snap.phase);
+            return;
+          }
           case 'focusSession':
             // 桌面宠物点了会话气泡：宿主把意图写在这个叶子里，页面据此切会话。
             applyFocusSession(leaf.data);
@@ -342,6 +350,11 @@ export function createPetMulti(
           setMenuItems(menuItemsRef.current);
           // 观察状态同样是当前状态：开启中时刷新页面要立刻显示标识。
           setObserve(readObserveState(s.sections.observe?.data));
+          // 代操作状态：刷新页面时如仍在确认 / 执行中，常驻标识要立刻出现。
+          {
+            const snap = readAgentSnapshot(s.sections.agent?.data);
+            setAgentPhase(snap === null ? 'idle' : snap.phase);
+          }
           // 睡觉同样是状态而不是事件：刷新页面时宿主仍记着它在睡，首拉必须补一次；
           // 否则页面显示醒着，而宿主对「已在睡」不回写叶子，只能等宿主重启才恢复。
           for (const [petId, entry] of Object.entries(s.pets)) {
@@ -393,6 +406,22 @@ export function createPetMulti(
           })
         : null;
 
+    const agentBadge =
+      agentPhase !== 'idle'
+        ? h('button', {
+            key: '__dsh_pet_agent_badge__',
+            type: 'button',
+            className: 'dsh-pet-agent-badge',
+            'data-phase': agentPhase,
+            title: agentPhase === 'confirming' ? '代操作待确认，点击取消' : '代操作进行中，点击停止',
+            'aria-label': agentPhase === 'confirming' ? '代操作待确认，点击取消' : '代操作进行中，点击停止',
+            onClick: () => {
+              void postAction(ROUTE_PATH + '/agent/cancel');
+            },
+            children: agentPhase === 'confirming' ? '🤖 待确认' : '🤖 代操作中',
+          })
+        : null;
+
     return ready
       ? [
           ...visiblePets.map((p) => {
@@ -429,6 +458,7 @@ export function createPetMulti(
             });
           }),
           observeBadge,
+          agentBadge,
         ]
       : null;
   };

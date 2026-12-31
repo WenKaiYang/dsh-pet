@@ -24,6 +24,7 @@ export * from './score.ts';
 export * from './score-popup.ts';
 export * from './work-status.ts';
 export * from './observe.ts';
+export * from './agent.ts';
 export * from './state.ts';
 export * from './focus.ts';
 export * from './env-icon.ts';

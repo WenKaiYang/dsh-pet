@@ -32,6 +32,9 @@ const PET_CSS = [
   // 观察中常驻标识：开启桌面观察时固定在左下角，点一下即可暂停；关闭后随状态消失。
   '.dsh-pet-observe-badge{position:fixed;left:12px;bottom:12px;z-index:41;pointer-events:auto;cursor:pointer;border:none;border-radius:999px;padding:4px 10px;background:rgba(255,255,255,.9);color:#333;font-family:"Microsoft YaHei UI","Segoe UI","PingFang SC",sans-serif;font-size:12px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.15);opacity:.85}',
   '.dsh-pet-observe-badge[data-active="false"]{opacity:.55}',
+  // 代操作中常驻标识：确认 / 执行期间显示在观察标识上方，点击即停止。
+  '.dsh-pet-agent-badge{position:fixed;left:12px;bottom:44px;z-index:41;pointer-events:auto;cursor:pointer;border:none;border-radius:999px;padding:4px 10px;background:rgba(255,244,224,.94);color:#7a4a00;font-family:"Microsoft YaHei UI","Segoe UI","PingFang SC",sans-serif;font-size:12px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.15);opacity:.9}',
+  '.dsh-pet-agent-badge[data-phase="confirming"]{background:rgba(255,232,204,.96);color:#9a4a00}',
   '@media (prefers-reduced-motion: reduce){.dsh-pet-video{transition:none}}',
   // 统一右键菜单样式，与桌面注入同一份。
   MENU_CSS,

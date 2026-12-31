@@ -142,6 +142,9 @@ export const zh = {
   confineToggleHint: '宠物抛掷与漫游只限当前屏幕。',
   alwaysOnTopToggle: '窗口置顶',
   alwaysOnTopToggleHint: '开启时位于其他窗口上方；关闭后可被正常遮挡。',
+  showInTaskbarToggle: '显示任务栏',
+  showInTaskbarToggleHint:
+    '在任务栏显示桌宠窗口。Windows 10 的直播/录屏软件需要任务栏按钮才能捕获桌宠；没有这类需求时无需开启。',
   trayToggle: '系统托盘',
   trayToggleHint:
     '在系统托盘显示图标，可切换各宠物的显示位置。所有宠物都不在桌面显示时，重启 DSH 后托盘不会启动；请在「显示位置」里恢复至少一只宠物。',
@@ -294,6 +297,15 @@ export const zh = {
   'motion.move': '移动',
   'motion.action': '随机动作',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  animationDownloadTitle: '动画素材',
+  animationDownloadHint: '补齐缺失的动画；已齐全时不下载。',
+  animationDownloadStorage:
+    '动画保存在用户动画目录 main-animation/webm/，已有同名文件不覆盖；npm 整包临时放在系统临时目录 dsh-pet-anim-*，完成后自动删除。',
+  animationDownloadButton: '下载缺失动画',
+  animationDownloading: '下载中…',
+  animationDownloadAlreadyComplete: '动画已齐全，无需下载',
+  animationDownloadDone: '已补齐 {n} 个动画',
+  animationDownloadFailed: '下载失败，请稍后重试',
 };
 
 /** 文案键；zh 的键集即全集。 */

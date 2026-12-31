@@ -151,6 +151,9 @@ export const ru: Record<Key, string> = {
   confineToggleHint: 'Броски и прогулки питомца ограничены текущим экраном.',
   alwaysOnTopToggle: 'Поверх всех окон',
   alwaysOnTopToggleHint: 'Включено — питомец поверх других окон; выключено — окна могут его перекрывать.',
+  showInTaskbarToggle: 'Показывать на панели задач',
+  showInTaskbarToggleHint:
+    'Показывает окна питомцев на панели задач. Программы захвата в Windows 10 нуждаются в этой кнопке для записи; без такой необходимости включать не нужно.',
   trayToggle: 'Системный трей',
   trayToggleHint:
     'Значок в системном трее для переключения места показа питомцев. Если ни один питомец не отображается на рабочем столе, после перезапуска DSH трей не запустится; снова включите показ хотя бы одного питомца в «Отображение».',
@@ -314,4 +317,13 @@ export const ru: Record<Key, string> = {
   'motion.move': 'Движение',
   'motion.action': 'Случайное действие',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  animationDownloadTitle: 'Ресурсы анимации',
+  animationDownloadHint: 'Дополняет недостающие анимации; если всё на месте, загрузка не запускается.',
+  animationDownloadStorage:
+    'Анимации сохраняются в пользовательской папке main-animation/webm/; существующие файлы не перезаписываются. npm-пакет загружается во временную системную папку dsh-pet-anim-* и затем удаляется.',
+  animationDownloadButton: 'Загрузить недостающие анимации',
+  animationDownloading: 'Загрузка…',
+  animationDownloadAlreadyComplete: 'Все анимации уже на месте',
+  animationDownloadDone: 'Добавлено анимаций: {n}',
+  animationDownloadFailed: 'Не удалось загрузить. Попробуйте позже.',
 };

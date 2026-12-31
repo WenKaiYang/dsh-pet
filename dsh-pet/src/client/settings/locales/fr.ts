@@ -154,6 +154,9 @@ export const fr: Record<Key, string> = {
   alwaysOnTopToggle: 'Toujours au premier plan',
   alwaysOnTopToggleHint:
     'Activé, le compagnon reste au-dessus des autres fenêtres ; désactivé, il peut être masqué normalement.',
+  showInTaskbarToggle: 'Afficher dans la barre des tâches',
+  showInTaskbarToggleHint:
+    'Affiche les fenêtres des compagnons dans la barre des tâches. Les logiciels de capture Windows 10 ont besoin de ce bouton ; ne l’activez pas sans ce besoin.',
   trayToggle: 'Zone de notification',
   trayToggleHint:
     "Affiche une icône dans la zone de notification pour changer l'affichage de chaque compagnon. Si aucun compagnon n'est affiché sur le bureau, la zone de notification ne démarrera pas après le redémarrage de DSH ; rétablissez l'affichage d'au moins un compagnon dans « Affichage ».",
@@ -326,4 +329,13 @@ export const fr: Record<Key, string> = {
   'motion.move': 'Déplacement',
   'motion.action': 'Action aléatoire',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  animationDownloadTitle: 'Ressources d’animation',
+  animationDownloadHint: 'Complète les animations manquantes ; si tout est présent, rien n’est téléchargé.',
+  animationDownloadStorage:
+    'Les animations sont enregistrées dans le dossier utilisateur main-animation/webm/ ; les fichiers existants ne sont pas écrasés. Le paquet npm est téléchargé dans un dossier temporaire système dsh-pet-anim-* puis supprimé.',
+  animationDownloadButton: 'Télécharger les animations manquantes',
+  animationDownloading: 'Téléchargement…',
+  animationDownloadAlreadyComplete: 'Toutes les animations sont déjà disponibles',
+  animationDownloadDone: '{n} animations restaurées',
+  animationDownloadFailed: 'Échec du téléchargement. Réessayez plus tard.',
 };

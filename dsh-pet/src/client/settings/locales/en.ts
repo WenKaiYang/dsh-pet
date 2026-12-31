@@ -148,6 +148,9 @@ export const en: Record<Key, string> = {
   alwaysOnTopToggle: 'Always on top',
   alwaysOnTopToggleHint:
     'When on, desktop pets stay above other windows; when off, other windows can cover them normally.',
+  showInTaskbarToggle: 'Show in taskbar',
+  showInTaskbarToggleHint:
+    'Show desktop pet windows in the taskbar. Windows 10 capture apps need the taskbar button to capture them; leave this off unless you need it.',
   trayToggle: 'System tray',
   trayToggleHint:
     'Show a system tray icon for switching each pet’s display position. If no pet is shown on the desktop, the tray will not start after restarting DSH; restore at least one pet under “Display”.',
@@ -308,4 +311,13 @@ export const en: Record<Key, string> = {
   'motion.move': 'Move',
   'motion.action': 'Random action',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  animationDownloadTitle: 'Animation assets',
+  animationDownloadHint: 'Fill in missing animations; nothing is downloaded when all are present.',
+  animationDownloadStorage:
+    'Animations are saved in the user animation folder main-animation/webm/; existing files are not overwritten. The npm package is downloaded to a temporary system folder dsh-pet-anim-* and removed afterward.',
+  animationDownloadButton: 'Download missing animations',
+  animationDownloading: 'Downloading…',
+  animationDownloadAlreadyComplete: 'All animations are already available',
+  animationDownloadDone: 'Restored {n} animations',
+  animationDownloadFailed: 'Download failed. Please try again later.',
 };

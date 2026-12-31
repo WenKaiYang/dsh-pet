@@ -150,6 +150,9 @@ export const pt: Record<Key, string> = {
   confineToggleHint: 'Restringe o arremesso e o passeio do pet à tela atual.',
   alwaysOnTopToggle: 'Sempre visível por cima',
   alwaysOnTopToggleHint: 'Quando ativado, fica acima das outras janelas; desativado, pode ser coberto normalmente.',
+  showInTaskbarToggle: 'Mostrar na barra de tarefas',
+  showInTaskbarToggleHint:
+    'Mostra as janelas dos pets na barra de tarefas. Programas de captura do Windows 10 precisam desse botão; não é necessário ativar sem esse uso.',
   trayToggle: 'Bandeja do sistema',
   trayToggleHint:
     'Mostra um ícone na bandeja do sistema para alternar a exibição de cada pet. Se nenhum pet estiver sendo exibido no desktop, a bandeja não será iniciada após reiniciar o DSH; exiba novamente pelo menos um pet em "Exibição".',
@@ -315,4 +318,13 @@ export const pt: Record<Key, string> = {
   'motion.move': 'Movimento',
   'motion.action': 'Ação aleatória',
   uninstallCmd: 'dsh plugin --profile {profile} remove dsh-pet',
+  animationDownloadTitle: 'Recursos de animação',
+  animationDownloadHint: 'Completa as animações ausentes; se todas estiverem presentes, nada é baixado.',
+  animationDownloadStorage:
+    'As animações são salvas na pasta do usuário main-animation/webm/; arquivos existentes não são sobrescritos. O pacote npm é baixado para uma pasta temporária do sistema dsh-pet-anim-* e removido ao final.',
+  animationDownloadButton: 'Baixar animações ausentes',
+  animationDownloading: 'Baixando…',
+  animationDownloadAlreadyComplete: 'Todas as animações já estão disponíveis',
+  animationDownloadDone: '{n} animações restauradas',
+  animationDownloadFailed: 'Falha no download. Tente novamente mais tarde.',
 };

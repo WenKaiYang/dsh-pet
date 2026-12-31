@@ -194,9 +194,26 @@ function workStatusTextsValid(value: unknown): boolean {
   return true;
 }
 
+/** externalAgents 段校验：对象，三个开关是可选的布尔，stallSec 是可选的 15–7200 秒数字。 */
+function externalAgentsValid(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const o = value as Record<string, unknown>;
+  for (const key of ['enabled', 'claude', 'codex']) {
+    if (o[key] !== undefined && typeof o[key] !== 'boolean') return false;
+  }
+  const stall = o.stallSec;
+  if (stall !== undefined && (typeof stall !== 'number' || !Number.isFinite(stall) || stall < 15 || stall > 7200)) {
+    return false;
+  }
+  return true;
+}
+
 /** 顶层标量字段的合法性（非法与缺失同处理：取默认值 + 告警） */
 export function topFieldValid(key: string, value: unknown): boolean {
   switch (key) {
+    case 'externalAgents':
+      // 外部开发工具监听（Claude Code / ChatGPT）：整段校验，形状不对就整段回默认
+      return externalAgentsValid(value);
     case 'whisperPrompt':
       return typeof value === 'string' && value.length > 0;
     case 'chatMemoryRounds': {

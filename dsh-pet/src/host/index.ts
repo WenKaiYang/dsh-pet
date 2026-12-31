@@ -13,6 +13,7 @@ import { registerPetCommand } from './plugin/command-pet.ts';
 import { registerLoops } from './plugin/loops.ts';
 import { registerBalanceCommand } from './plugin/command-balance.ts';
 import { registerSessionWatch } from './plugin/session-watch.ts';
+import { registerExternalAgents } from './plugin/external-agents.ts';
 import { createDesktopHelper } from './plugin/desktop-helper.ts';
 import { createBalancePoll } from './plugin/balance-poll.ts';
 import { createChatMemory } from './plugin/chat-memory.ts';
@@ -274,6 +275,10 @@ export function apply(ctx: any): void {
     turnFlags,
     workStatus,
   });
+
+  // 外部开发工具监听：只读 Claude Code 与 ChatGPT（Codex 桌面版）的本地会话记录，
+  // 把任务状态与完成 / 卡住提醒接进同一套工作状态与通知帧。
+  registerExternalAgents({ ctx, configPaths, workStatus, publishWorkStatus, pushNotifyFrame, log });
 
   registerBalanceCommand({ ctx, effectivePetList, refreshBalance, sleep, sleepRefusalText });
 

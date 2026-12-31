@@ -333,6 +333,33 @@ export function frameToToast(
         icon: NOTIFY_ICONS.error,
       };
     }
+    case 'external/agent': {
+      // 外部开发工具（Claude Code / ChatGPT 桌面版）的任务通知：来源 + 项目名作标题
+      const source = frame.source === 'codex' ? 'ChatGPT' : 'Claude Code';
+      const project = collapse(frame.project);
+      const title = project !== '' ? `${source} · ${project}` : source;
+      if (frame.kind === 'completed') {
+        const text = typeof frame.text === 'string' ? frame.text : '';
+        return { title, body: bodyOfReply(text), icon: NOTIFY_ICONS.done };
+      }
+      if (frame.kind === 'error') {
+        const detail = collapse(frame.text);
+        return {
+          title,
+          body: clip(detail !== '' ? `任务失败或被中断：${detail}` : '任务失败或被中断'),
+          icon: NOTIFY_ICONS.error,
+        };
+      }
+      if (frame.kind === 'waiting') {
+        const detail = collapse(frame.text);
+        return {
+          title,
+          body: clip(detail !== '' ? detail : '长时间没有新输出，可能在等你确认或已卡住'),
+          icon: NOTIFY_ICONS.approval,
+        };
+      }
+      return null;
+    }
     default:
       return null;
   }

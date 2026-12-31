@@ -5,6 +5,7 @@
  * 依赖由 apply 显式传入（见输入类型），模块内不读全局、不建单例。
  * @module dsh-pet/src/host/plugin/work-status-bridge
  */
+import { EXTERNAL_AGENT_SESSION_PREFIX } from '../external-agents.ts';
 import type { HostSetup } from './setup.ts';
 
 /** 工作状态桥的输入：轮询快照、工作状态 store，以及判定「外部槽」用的哨兵会话 id。 */
@@ -53,8 +54,11 @@ export function createWorkStatusBridge(deps: WorkStatusBridgeInput) {
     publishedWork = key;
     publishedState = snap.state;
     publishedWorkAt = Date.now();
-    // 外部槽（`api`）不是真实 DSH 会话：这里写成 null，客户端才不会把气泡做成一个点了没反应的入口。
-    const sessionId = snap.sessionId === null || snap.sessionId === EXTERNAL_WORK_SESSION ? null : snap.sessionId;
+    // 外部槽（`api`）与外部开发工具监听（`ext:` 前缀）都不是真实 DSH 会话：这里写成 null，
+    // 客户端才不会把气泡做成一个点了没反应的入口。
+    const externalSession = snap.sessionId !== null && snap.sessionId.startsWith(EXTERNAL_AGENT_SESSION_PREFIX);
+    const sessionId =
+      snap.sessionId === null || snap.sessionId === EXTERNAL_WORK_SESSION || externalSession ? null : snap.sessionId;
     state.writeSection('workStatus', { state: snap.state, task: snap.task, sessionId });
   };
 

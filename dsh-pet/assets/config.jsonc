@@ -189,6 +189,20 @@
   //   用户手动发的消息不受影响。false（默认）= 按普通轮次处理。
   // 只读 main 条目这一份，pet pack 不单独覆盖。
   "automationSilent": false,
+  // ===================== 外部开发工具监听 =====================
+  // 只读监听本机 Claude Code（~/.claude/projects）与 ChatGPT / Codex 桌面版（~/.codex/sessions）
+  // 的会话记录，把任务状态同步到工作状态档位，并在完成 / 失败或中断 / 长时间无新输出时提醒。
+  // 不改两个工具的配置、不读会话以外的文件；目录不存在时静默跳过。
+  //   enabled：总开关（默认 true）；claude / codex：分别开关对应来源（默认 true）；
+  //   stallSec：任务进行中超过这么多秒没有新输出 → 视为等待 / 卡住（15–7200，默认 180）。
+  // 只读方案拿不到权限弹窗事件，所以「等待确认」与「卡住」共用无新输出计时；
+  // 总开关与提醒强度复用 notificationsEnabled / notifyWhenFocused / voiceNotifyEnabled。
+  "externalAgents": {
+    "enabled": true,
+    "claude": true,
+    "codex": true,
+    "stallSec": 180
+  },
   // ===================== 锁定在当前屏幕（根字段，不属于 physics） =====================
   // 多屏用户：true = 宠物只在**当前所在那块屏幕**内活动——
   //   抛掷：只在松手时所在那块屏内弹（屏缝当墙，不飞到隔壁屏）；

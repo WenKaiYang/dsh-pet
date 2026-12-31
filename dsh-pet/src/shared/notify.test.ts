@@ -185,6 +185,47 @@ describe('frameToToast：失败类正文', () => {
   });
 });
 
+describe('frameToToast：外部开发工具（external/agent）', () => {
+  test('标题是来源 + 项目名；完成正文走回复首句规则', () => {
+    const toast = frameToToast(
+      {
+        type: 'external/agent',
+        source: 'claude',
+        kind: 'completed',
+        project: 'dsh-pet',
+        text: '构建问题已经修好了，测试也全部通过了。后续再观察。',
+      },
+      undefined,
+    );
+    assert.equal(toast?.title, 'Claude Code · dsh-pet');
+    assert.equal(toast?.body, '构建问题已经修好了，测试也全部通过了。');
+    assert.equal(toast?.icon, 'notify-done');
+  });
+
+  test('Codex 显示为 ChatGPT；没有项目名时只留来源', () => {
+    const toast = frameToToast({ type: 'external/agent', source: 'codex', kind: 'waiting', project: '' }, undefined);
+    assert.equal(toast?.title, 'ChatGPT');
+    assert.equal(toast?.icon, 'notify-approval');
+    assert.match(String(toast?.body), /卡住/);
+  });
+
+  test('出错 / 等待带 text 时展示详情', () => {
+    const err = frameToToast(
+      { type: 'external/agent', source: 'codex', kind: 'error', project: 'app', text: 'interrupted' },
+      undefined,
+    );
+    assert.equal(err?.title, 'ChatGPT · app');
+    assert.equal(err?.body, '任务失败或被中断：interrupted');
+    assert.equal(err?.icon, 'notify-error');
+
+    const wait = frameToToast(
+      { type: 'external/agent', source: 'claude', kind: 'waiting', project: 'app', text: '已 3 分钟没有新输出' },
+      undefined,
+    );
+    assert.equal(wait?.body, '已 3 分钟没有新输出');
+  });
+});
+
 describe('clip：压平空白并按码点截断', () => {
   test('空白压成一个空格', () => {
     assert.equal(clip('  a\n\t b  '), 'a b');

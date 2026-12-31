@@ -1,22 +1,30 @@
 /**
- * 外部开发工具监听（host 插件侧）：轮询 Claude Code 与 ChatGPT（Codex 桌面版）的本地会话 JSONL，
+ * 外部开发工具监听（host 插件侧）：轮询本机常见 AI 编程工具的本地会话文件，
  * 把增量事件交给 ExternalAgentTracker 折叠，再写进工作状态 store 与通知帧。
  *
- * 只读：不修改、不锁任何外部文件，不依赖两个工具装 hook / 插件；会话目录不存在时静默跳过。
+ * 只读：不修改、不锁任何外部文件，不依赖这些工具装 hook / 插件；会话目录不存在时静默跳过。
  * 配置项 `externalAgents` 每次巡检现读：开关、来源与卡住阈值改完下一拍生效，不必重启。
  * @module dsh-pet/src/host/plugin/external-agents
  */
-import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { readAllConfig, type ConfigPaths } from '../config.ts';
 import {
+  EXTERNAL_AGENT_SOURCES,
   ExternalAgentTracker,
   parseClaudeRecord,
+  parseCodeBuddyRecord,
   parseCodexRecord,
+  parseCopilotRecord,
+  parseDoubaoWorkRecord,
+  parseGeminiRecord,
+  parseKimiRecord,
+  parseQwenRecord,
   projectNameFromCwd,
   type ExternalAgentAction,
   type ExternalAgentMeta,
+  type ExternalAgentRecordInfo,
   type ExternalAgentSignal,
   type ExternalAgentSource,
 } from '../external-agents.ts';
@@ -40,14 +48,10 @@ const META_PREFIX_BYTES = 32 * 1024;
 /** 单次追加超过这么多字节时放弃逐行解析，改为重建基线（防止异常大文件卡住事件循环）。 */
 const MAX_APPEND_BYTES = 8 * 1024 * 1024;
 
-/** 外部代理监听配置（成品配置 main.externalAgents）。 */
-export interface ExternalAgentsSettings {
+/** 外部代理监听配置（成品配置 main.externalAgents）：每个来源一个开关。 */
+export interface ExternalAgentsSettings extends Record<ExternalAgentSource, boolean> {
   /** 总开关。 */
   enabled: boolean;
-  /** 监听 Claude Code。 */
-  claude: boolean;
-  /** 监听 ChatGPT（Codex 桌面版）。 */
-  codex: boolean;
   /** 「长时间无新输出」阈值（秒）。 */
   stallSec: number;
 }
@@ -57,6 +61,14 @@ export const EXTERNAL_AGENTS_DEFAULTS: ExternalAgentsSettings = {
   enabled: true,
   claude: true,
   codex: true,
+  gemini: true,
+  qwen: true,
+  kimi: true,
+  copilot: true,
+  codebuddy: true,
+  qoder: true,
+  workbuddy: true,
+  doubaowork: true,
   stallSec: 180,
 };
 
@@ -75,12 +87,14 @@ export function readExternalAgentsSettings(main: Record<string, unknown> | undef
     typeof stallRaw === 'number' && Number.isFinite(stallRaw) && stallRaw >= 15 && stallRaw <= 7200
       ? stallRaw
       : EXTERNAL_AGENTS_DEFAULTS.stallSec;
-  return {
+  const settings = {
     enabled: boolOf(o.enabled, EXTERNAL_AGENTS_DEFAULTS.enabled),
-    claude: boolOf(o.claude, EXTERNAL_AGENTS_DEFAULTS.claude),
-    codex: boolOf(o.codex, EXTERNAL_AGENTS_DEFAULTS.codex),
     stallSec,
-  };
+  } as ExternalAgentsSettings;
+  for (const source of EXTERNAL_AGENT_SOURCES) {
+    settings[source] = boolOf(o[source], EXTERNAL_AGENTS_DEFAULTS[source]);
+  }
+  return settings;
 }
 
 /** 监听器依赖：apply 显式传入；测试注入临时目录与假时钟。 */
@@ -153,17 +167,34 @@ function linesOf(complete: Buffer): string[] {
 }
 
 /** 解析一行记录（按来源选解析器）；JSON 损坏返回 null。 */
-function parseRecord(
-  source: ExternalAgentSource,
-  line: string,
-): { signal?: ExternalAgentSignal; cwd?: string; sessionId?: string } | null {
+function parseRecord(source: ExternalAgentSource, line: string): ExternalAgentRecordInfo | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(line);
   } catch {
     return null;
   }
-  return source === 'claude' ? parseClaudeRecord(parsed) : parseCodexRecord(parsed);
+  switch (source) {
+    case 'claude':
+      return parseClaudeRecord(parsed);
+    case 'codex':
+      return parseCodexRecord(parsed);
+    case 'gemini':
+      return parseGeminiRecord(parsed);
+    case 'qwen':
+      return parseQwenRecord(parsed);
+    case 'kimi':
+      return parseKimiRecord(parsed);
+    case 'copilot':
+      return parseCopilotRecord(parsed);
+    case 'codebuddy':
+    case 'workbuddy':
+      return parseCodeBuddyRecord(parsed);
+    case 'qoder':
+      return parseClaudeRecord(parsed);
+    case 'doubaowork':
+      return parseDoubaoWorkRecord(parsed);
+  }
 }
 
 /** 把解析出的元信息合并进会话身份（id / 项目名只增不改空值）。 */
@@ -177,9 +208,60 @@ function applyInfo(meta: ExternalAgentMeta, info: { cwd?: string; sessionId?: st
   return next;
 }
 
+/** 从路径推导会话 id（文件名或标准目录布局里的会话目录名）。 */
+function idOfPath(source: ExternalAgentSource, path: string): string {
+  if (source === 'kimi') return basename(dirname(dirname(dirname(path))));
+  if (source === 'copilot') return basename(dirname(path));
+  if (source === 'doubaowork') {
+    const sessionDir = dirname(dirname(dirname(dirname(path))));
+    const agentDir = dirname(dirname(path));
+    return `${basename(sessionDir)}-${basename(agentDir)}`;
+  }
+  return basename(path).replace(/\.(?:jsonl|json)$/u, '');
+}
+
+/** 读取工具写在同一目录旁的元信息文件（Gemini 的 .project_root、Kimi 的 state.json、Copilot 的 workspace.yaml）。 */
+function sidecarMeta(source: ExternalAgentSource, path: string): { cwd?: string; sessionId?: string } {
+  try {
+    if (source === 'gemini') {
+      const root = readFileSync(join(dirname(dirname(path)), '.project_root'), 'utf8').trim();
+      return root !== '' ? { cwd: root } : {};
+    }
+    if (source === 'kimi') {
+      const sessionDir = dirname(dirname(dirname(path)));
+      let text = '';
+      try {
+        text = readFileSync(join(sessionDir, 'state.json'), 'utf8');
+      } catch {
+        text = readFileSync(join(sessionDir, 'session-meta', 'state.json'), 'utf8');
+      }
+      const doc = JSON.parse(text) as Record<string, unknown>;
+      const custom = doc.custom && typeof doc.custom === 'object' ? (doc.custom as Record<string, unknown>) : undefined;
+      const cwd =
+        (typeof doc.cwd === 'string' && doc.cwd) ||
+        (typeof doc.workDir === 'string' && doc.workDir) ||
+        (typeof custom?.cwd === 'string' && custom.cwd) ||
+        undefined;
+      return { ...(cwd ? { cwd } : {}), sessionId: basename(sessionDir) };
+    }
+    if (source === 'copilot') {
+      const yaml = readFileSync(join(dirname(path), 'workspace.yaml'), 'utf8');
+      const match = /^cwd:\s*(.+)$/mu.exec(yaml);
+      const cwd = match?.[1]?.trim().replace(/^['"]|['"]$/gu, '');
+      return cwd ? { cwd } : {};
+    }
+  } catch {
+    /* 元信息文件缺失或损坏时按路径与记录内容兜底 */
+  }
+  return {};
+}
+
 /** 读文件开头一段，拿会话 id 与 cwd → 项目名（老文件续聊时也要有项目名）。 */
 function readMeta(source: ExternalAgentSource, path: string): ExternalAgentMeta {
-  let meta: ExternalAgentMeta = { source, key: path, id: basename(path, '.jsonl'), project: '' };
+  let meta: ExternalAgentMeta = { source, key: path, id: idOfPath(source, path), project: '' };
+  const sidecar = sidecarMeta(source, path);
+  if (sidecar.sessionId) meta = { ...meta, id: sidecar.sessionId };
+  if (sidecar.cwd) meta = applyInfo(meta, { cwd: sidecar.cwd });
   try {
     const size = statSync(path).size;
     if (size === 0) return meta;
@@ -190,9 +272,7 @@ function readMeta(source: ExternalAgentSource, path: string): ExternalAgentMeta 
       if (line.trim() === '') continue;
       const info = parseRecord(source, line);
       if (info) meta = applyInfo(meta, info);
-      // Codex 的 session_meta 在第一行，拿到项目名就可以停
-      if (source === 'codex' && meta.project !== '') break;
-      if (source === 'claude' && meta.project !== '') break;
+      if (meta.project !== '') break;
     }
   } catch {
     /* 读不到元信息就按文件名兜底，不影响后续追加监听 */
@@ -200,8 +280,29 @@ function readMeta(source: ExternalAgentSource, path: string): ExternalAgentMeta 
   return meta;
 }
 
-/** 列出 Claude Code 的会话文件：~/.claude/projects/<项目>/<会话>.jsonl（不递归子目录）。 */
-function listClaudeFiles(root: string): string[] {
+/** 递归列出目录下的会话文件（限深度，跳过隐藏目录）。 */
+function walkJsonl(root: string, maxDepth: number, accept?: (path: string) => boolean): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, depth: number): void => {
+    if (depth > maxDepth) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, depth + 1);
+      else if (entry.isFile() && entry.name.endsWith('.jsonl') && (!accept || accept(full))) out.push(full);
+    }
+  };
+  walk(root, 0);
+  return out;
+}
+
+/** 列出 <root>/<项目>/*.jsonl（Claude Code 同族工具的项目目录布局，不递归子目录里的子代理）。 */
+function listProjectJsonl(root: string): string[] {
   const out: string[] = [];
   let projects;
   try {
@@ -224,26 +325,118 @@ function listClaudeFiles(root: string): string[] {
   return out;
 }
 
-/** 列出 Codex 的会话文件：~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl（递归，限深度）。 */
-function listCodexFiles(root: string): string[] {
+/** Gemini CLI：~/.gemini/tmp/<项目>/chats/session-*.jsonl。 */
+function listGeminiFiles(root: string): string[] {
   const out: string[] = [];
-  const walk = (dir: string, depth: number): void => {
-    if (depth > 6) return;
+  let projects;
+  try {
+    projects = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const project of projects) {
+    if (!project.isDirectory()) continue;
+    const chats = join(root, project.name, 'chats');
     let entries;
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      entries = readdirSync(chats, { withFileTypes: true });
     } catch {
-      return;
+      continue;
     }
     for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) walk(full, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith('.jsonl')) out.push(full);
+      if (entry.isFile() && entry.name.endsWith('.jsonl')) out.push(join(chats, entry.name));
     }
-  };
-  walk(root, 0);
+  }
   return out;
 }
+
+/** Kimi Code：~/.kimi/sessions/<工作区>/<会话>/agents/main/wire.jsonl。 */
+function listKimiFiles(root: string): string[] {
+  return walkJsonl(root, 5, (path) => /[\\/]agents[\\/]main[\\/]wire\.jsonl$/u.test(path));
+}
+
+/** GitHub Copilot CLI：~/.copilot/session-state/<会话>/events.jsonl。 */
+function listCopilotFiles(root: string): string[] {
+  const out: string[] = [];
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const path = join(root, entry.name, 'events.jsonl');
+    try {
+      if (statSync(path).isFile()) out.push(path);
+    } catch {
+      /* 该会话目录没有事件文件 */
+    }
+  }
+  return out;
+}
+
+/** 豆包工作（agent 模式）：.sessions/<会话>/agents/<代理>/system/trajectory.jsonl。 */
+function listDoubaoWorkFiles(root: string): string[] {
+  const out: string[] = [];
+  let sessions;
+  try {
+    sessions = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const session of sessions) {
+    if (!session.isDirectory()) continue;
+    const agentsDir = join(root, session.name, 'agents');
+    let agents;
+    try {
+      agents = readdirSync(agentsDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const agent of agents) {
+      if (!agent.isDirectory()) continue;
+      const path = join(agentsDir, agent.name, 'system', 'trajectory.jsonl');
+      try {
+        if (statSync(path).isFile()) out.push(path);
+      } catch {
+        /* 该代理没有 trajectory 文件 */
+      }
+    }
+  }
+  return out;
+}
+
+/** 各来源的会话文件扫描器。 */
+const SOURCE_SCANNERS: Record<ExternalAgentSource, (home: string) => string[]> = {
+  claude: (home) => listProjectJsonl(join(home, '.claude', 'projects')),
+  codex: (home) => walkJsonl(join(home, '.codex', 'sessions'), 6),
+  gemini: (home) => listGeminiFiles(join(home, '.gemini', 'tmp')),
+  qwen: (home) => walkJsonl(join(home, '.qwen', 'projects'), 4, (path) => !/[\\/]subagents[\\/]/u.test(path)),
+  kimi: (home) => listKimiFiles(join(home, '.kimi', 'sessions')),
+  copilot: (home) => listCopilotFiles(join(home, '.copilot', 'session-state')),
+  codebuddy: (home) => listProjectJsonl(join(home, '.codebuddy', 'projects')),
+  qoder: (home) => [
+    ...listProjectJsonl(join(home, '.qoder', 'projects')),
+    ...listProjectJsonl(join(home, '.qoder-cn', 'projects')),
+  ],
+  workbuddy: (home) => listProjectJsonl(join(home, '.workbuddy', 'projects')),
+  doubaowork: (home) =>
+    listDoubaoWorkFiles(
+      join(
+        home,
+        'AppData',
+        'Local',
+        'DoubaoWork',
+        'User Data',
+        'Default',
+        '.doubaowork',
+        'agent_mode',
+        'workspace',
+        '.sessions',
+      ),
+    ),
+};
 
 /**
  * 创建外部代理监听器（不挂定时器；registerExternalAgents 负责按拍调用 tick）。
@@ -261,10 +454,6 @@ export function createExternalAgentWatcher(deps: ExternalAgentWatcherDeps): Exte
       if (!deps.configPaths) throw new Error('external agents: 缺少 configPaths 或 settings');
       return readExternalAgentsSettings(readAllConfig(deps.configPaths).main);
     });
-  const roots: Record<ExternalAgentSource, string> = {
-    claude: join(home, '.claude', 'projects'),
-    codex: join(home, '.codex', 'sessions'),
-  };
   const files = new Map<string, FileTrack>();
   const tracker = new ExternalAgentTracker({ stallMs: EXTERNAL_AGENTS_DEFAULTS.stallSec * 1000, now });
   let activeSourcesKey = '';
@@ -401,13 +590,12 @@ export function createExternalAgentWatcher(deps: ExternalAgentWatcherDeps): Exte
       return;
     }
 
-    const sourcesKey = `${settings.claude ? '1' : '0'}${settings.codex ? '1' : '0'}`;
+    const sourcesKey = EXTERNAL_AGENT_SOURCES.map((source) => (settings[source] ? '1' : '0')).join('');
     const toggleActions: ExternalAgentAction[] = [];
     if (sourcesKey !== activeSourcesKey) {
       // 来源开关变化：关掉的来源清状态与偏移，重新打开时按新文件重新建立基线
       for (const [path, file] of files) {
-        const enabled = file.source === 'claude' ? settings.claude : settings.codex;
-        if (!enabled) {
+        if (!settings[file.source]) {
           toggleActions.push(...tracker.forget(path));
           files.delete(path);
         }
@@ -418,19 +606,16 @@ export function createExternalAgentWatcher(deps: ExternalAgentWatcherDeps): Exte
 
     const seen = new Set<string>();
     const actions: ExternalAgentAction[] = [...toggleActions];
-    const scan = (source: ExternalAgentSource): void => {
-      const paths = source === 'claude' ? listClaudeFiles(roots[source]) : listCodexFiles(roots[source]);
-      for (const path of paths) {
+    for (const source of EXTERNAL_AGENT_SOURCES) {
+      if (!settings[source]) continue;
+      for (const path of SOURCE_SCANNERS[source](home)) {
         seen.add(path);
         actions.push(...processFile(source, path, nowMs));
       }
-    };
-    if (settings.claude) scan('claude');
-    if (settings.codex) scan('codex');
+    }
     // 已被删除的文件：清掉对应会话条目
     for (const [path, file] of files) {
-      const enabled = file.source === 'claude' ? settings.claude : settings.codex;
-      if (!enabled || seen.has(path)) continue;
+      if (!settings[file.source] || seen.has(path)) continue;
       actions.push(...tracker.forget(path));
       files.delete(path);
     }

@@ -7,6 +7,8 @@
  * 纯函数无副作用：帧形状不匹配或不认识的类型一律返回 null，不弹也不报错。
  * @module dsh-pet/src/shared/notify
  */
+import { externalAgentLabel, isExternalAgentSource } from './external-agents.ts';
+
 /** 通知图标文件名（不含扩展名）；浏览器半侧拼完整 URL：/dsh-pet-7340/pic/<name>.png。 */
 export const NOTIFY_ICONS = {
   done: 'notify-done',
@@ -334,8 +336,8 @@ export function frameToToast(
       };
     }
     case 'external/agent': {
-      // 外部开发工具（Claude Code / ChatGPT 桌面版）的任务通知：来源 + 项目名作标题
-      const source = frame.source === 'codex' ? 'ChatGPT' : 'Claude Code';
+      // 外部开发工具的任务通知：来源 + 项目名作标题
+      const source = isExternalAgentSource(frame.source) ? externalAgentLabel(frame.source) : 'Claude Code';
       const project = collapse(frame.project);
       const title = project !== '' ? `${source} · ${project}` : source;
       if (frame.kind === 'completed') {

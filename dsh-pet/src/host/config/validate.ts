@@ -5,6 +5,7 @@
  * 必须始终成立：校验规则与读取侧同一套，写回时不得放宽。
  * @module dsh-pet/src/host/config/validate
  */
+import { EXTERNAL_AGENT_SOURCES } from '../../shared/external-agents.ts';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN } from '../../shared/fonts.ts';
 import { VOICE_ID_PATTERN } from '../voice/types.ts';
 import { FONT_FAMILY_SET } from './constants.ts';
@@ -194,11 +195,11 @@ function workStatusTextsValid(value: unknown): boolean {
   return true;
 }
 
-/** externalAgents 段校验：对象，三个开关是可选的布尔，stallSec 是可选的 15–7200 秒数字。 */
+/** externalAgents 段校验：对象，总开关与各来源开关是可选的布尔，stallSec 是可选的 15–7200 秒数字。 */
 function externalAgentsValid(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const o = value as Record<string, unknown>;
-  for (const key of ['enabled', 'claude', 'codex']) {
+  for (const key of ['enabled', ...EXTERNAL_AGENT_SOURCES]) {
     if (o[key] !== undefined && typeof o[key] !== 'boolean') return false;
   }
   const stall = o.stallSec;
@@ -212,7 +213,7 @@ function externalAgentsValid(value: unknown): boolean {
 export function topFieldValid(key: string, value: unknown): boolean {
   switch (key) {
     case 'externalAgents':
-      // 外部开发工具监听（Claude Code / ChatGPT）：整段校验，形状不对就整段回默认
+      // 外部开发工具监听：整段校验，形状不对就整段回默认
       return externalAgentsValid(value);
     case 'whisperPrompt':
       return typeof value === 'string' && value.length > 0;

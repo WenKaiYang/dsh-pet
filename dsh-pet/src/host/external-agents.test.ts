@@ -10,19 +10,28 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  EXTERNAL_AGENT_SOURCES,
   ExternalAgentTracker,
   clipTaskText,
+  externalAgentLabel,
   parseClaudeRecord,
+  parseCodeBuddyRecord,
   parseCodexRecord,
+  parseCopilotRecord,
+  parseDoubaoWorkRecord,
+  parseGeminiRecord,
+  parseKimiRecord,
+  parseQwenRecord,
   projectNameFromCwd,
   type ExternalAgentAction,
   type ExternalAgentMeta,
+  type ExternalAgentSource,
 } from './external-agents.ts';
 
 const MINUTE = 60_000;
 const STALL = 3 * MINUTE;
 
-const meta = (source: 'claude' | 'codex', id = 's1', project = 'dsh-pet'): ExternalAgentMeta => ({
+const meta = (source: ExternalAgentSource, id = 's1', project = 'dsh-pet'): ExternalAgentMeta => ({
   source,
   key: `${source}:/tmp/${id}.jsonl`,
   id,
@@ -180,6 +189,182 @@ describe('parseCodexRecord —— Codex / ChatGPT 会话记录', () => {
       undefined,
     );
     assert.equal(parseCodexRecord({ type: 'event_msg', payload: { type: 'token_count' } })?.signal, undefined);
+  });
+});
+
+describe('新增来源解析器 —— Gemini / Qwen / Kimi / Copilot / CodeBuddy / 豆包工作', () => {
+  test('所有来源都有唯一显示名', () => {
+    const labels = EXTERNAL_AGENT_SOURCES.map((source) => externalAgentLabel(source));
+    assert.ok(labels.every((label) => label.trim() !== ''));
+    assert.equal(new Set(labels).size, labels.length);
+    assert.equal(externalAgentLabel('gemini'), 'Gemini CLI');
+    assert.equal(externalAgentLabel('doubaowork'), '豆包工作');
+  });
+
+  test('Gemini：用户提问 → start（忽略注入），工具调用 → activity，回复 → complete，error → error', () => {
+    assert.deepEqual(parseGeminiRecord({ type: 'user', content: '修构建' })?.signal, { kind: 'start' });
+    assert.deepEqual(parseGeminiRecord({ type: 'user', content: [{ text: '修构建' }] })?.signal, { kind: 'start' });
+    assert.equal(
+      parseGeminiRecord({ type: 'user', content: '<session_context>ctx</session_context>' })?.signal,
+      undefined,
+    );
+    assert.equal(parseGeminiRecord({ type: 'user', content: '/help' })?.signal, undefined);
+    assert.deepEqual(parseGeminiRecord({ type: 'gemini', content: '', toolCalls: [{ name: 'run' }] })?.signal, {
+      kind: 'activity',
+    });
+    assert.deepEqual(parseGeminiRecord({ type: 'gemini', content: '完成了' })?.signal, {
+      kind: 'complete',
+      text: '完成了',
+    });
+    assert.deepEqual(parseGeminiRecord({ type: 'error', content: 'MCP ERROR' })?.signal, {
+      kind: 'error',
+      message: 'MCP ERROR',
+    });
+  });
+
+  test('Qwen：Claude 风格（无 stop_reason 也能按纯文本收尾）与 Gemini 风格都认', () => {
+    assert.deepEqual(
+      parseQwenRecord({
+        type: 'user',
+        cwd: '/work/qwen',
+        sessionId: 'q1',
+        message: { role: 'user', content: [{ type: 'text', text: '加个测试' }] },
+      })?.signal,
+      { kind: 'start' },
+    );
+    assert.deepEqual(
+      parseQwenRecord({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Edit', input: {} }] },
+      })?.signal,
+      { kind: 'activity' },
+    );
+    assert.deepEqual(
+      parseQwenRecord({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: '测试加好了' }] },
+      })?.signal,
+      { kind: 'complete', text: '测试加好了' },
+    );
+    assert.deepEqual(parseQwenRecord({ type: 'user', content: '旧格式提问' })?.signal, { kind: 'start' });
+  });
+
+  test('Kimi：human/agent 追加消息与旧 context 流都认；注入消息忽略', () => {
+    assert.deepEqual(
+      parseKimiRecord({
+        type: 'human.agent.message.appended',
+        message: { message: { role: 'user', content: [{ type: 'text', text: '跑一下' }] } },
+      })?.signal,
+      { kind: 'start' },
+    );
+    assert.deepEqual(
+      parseKimiRecord({
+        type: 'agent.message.appended',
+        message: { message: { role: 'assistant', content: [], toolCalls: [{ id: 'c1' }] } },
+      })?.signal,
+      { kind: 'activity' },
+    );
+    assert.deepEqual(
+      parseKimiRecord({
+        type: 'agent.message.appended',
+        message: { message: { role: 'assistant', content: [{ type: 'text', text: '好' }], toolCalls: [] } },
+      })?.signal,
+      { kind: 'complete', text: '好' },
+    );
+    assert.equal(
+      parseKimiRecord({
+        type: 'agent.message.appended',
+        message: {
+          message: { role: 'user', content: [{ type: 'text', text: '注入' }] },
+          meta: { origin: { kind: 'injection' } },
+        },
+      })?.signal,
+      undefined,
+    );
+    assert.deepEqual(
+      parseKimiRecord({ type: 'context.append_message', message: { role: 'tool', content: 'ok' } })?.signal,
+      { kind: 'activity' },
+    );
+  });
+
+  test('Copilot：session.start 提供 cwd，user/assistant/tool 事件折叠，子代理事件忽略', () => {
+    const start = parseCopilotRecord({
+      type: 'session.start',
+      data: { sessionId: 'cop-1', context: { cwd: 'D:\\work\\cpproj' } },
+    });
+    assert.equal(start?.sessionId, 'cop-1');
+    assert.equal(start?.cwd, 'D:\\work\\cpproj');
+    assert.deepEqual(parseCopilotRecord({ type: 'user.message', data: { content: '查 CI' } })?.signal, {
+      kind: 'start',
+    });
+    assert.deepEqual(
+      parseCopilotRecord({
+        type: 'assistant.message',
+        data: { content: '', toolRequests: [{ toolCallId: 't1', name: 'shell' }] },
+      })?.signal,
+      { kind: 'activity' },
+    );
+    assert.deepEqual(parseCopilotRecord({ type: 'assistant.message', data: { content: 'CI 绿了' } })?.signal, {
+      kind: 'complete',
+      text: 'CI 绿了',
+    });
+    assert.deepEqual(parseCopilotRecord({ type: 'tool.execution_complete', data: { toolCallId: 't1' } })?.signal, {
+      kind: 'activity',
+    });
+    assert.deepEqual(parseCopilotRecord({ type: 'session.error', data: { message: 'boom' } })?.signal, {
+      kind: 'error',
+      message: 'boom',
+    });
+    assert.equal(
+      parseCopilotRecord({ type: 'assistant.message', data: { parentToolCallId: 'p1', content: '子代理' } }),
+      null,
+    );
+  });
+
+  test('CodeBuddy / WorkBuddy：提取 <user_query>，元消息忽略，工具/推理算活动', () => {
+    assert.deepEqual(
+      parseCodeBuddyRecord({
+        type: 'message',
+        role: 'user',
+        cwd: '/work/wb',
+        sessionId: 'wb-1',
+        content: [{ type: 'input_text', text: '注入上下文<user_query>帮我改样式</user_query>' }],
+      }),
+      { sessionId: 'wb-1', cwd: '/work/wb', signal: { kind: 'start' } },
+    );
+    assert.equal(
+      parseCodeBuddyRecord({
+        type: 'message',
+        role: 'user',
+        content: [{ type: 'text', text: '提醒' }],
+        providerData: { isMeta: true },
+      })?.signal,
+      undefined,
+    );
+    assert.deepEqual(
+      parseCodeBuddyRecord({
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: '改好了' }],
+      })?.signal,
+      { kind: 'complete', text: '改好了' },
+    );
+    assert.deepEqual(parseCodeBuddyRecord({ type: 'function_call', name: 'Edit' })?.signal, { kind: 'activity' });
+    assert.deepEqual(parseCodeBuddyRecord({ type: 'reasoning', rawContent: [] })?.signal, { kind: 'activity' });
+    assert.equal(parseCodeBuddyRecord({ type: 'ai-title', aiTitle: '标题' })?.signal, undefined);
+  });
+
+  test('豆包工作 trajectory：用户 → start，工具 / tool_calls → activity，纯文本回复 → complete', () => {
+    assert.deepEqual(parseDoubaoWorkRecord({ role: 'user', content: '查网络' })?.signal, { kind: 'start' });
+    assert.deepEqual(
+      parseDoubaoWorkRecord({ role: 'assistant', tool_calls: [{ function: { name: 'PowerShell' } }] })?.signal,
+      { kind: 'activity' },
+    );
+    assert.deepEqual(parseDoubaoWorkRecord({ role: 'tool', content: 'ok' })?.signal, { kind: 'activity' });
+    assert.deepEqual(parseDoubaoWorkRecord({ role: 'assistant', content: '查完了' })?.signal, {
+      kind: 'complete',
+      text: '查完了',
+    });
   });
 });
 

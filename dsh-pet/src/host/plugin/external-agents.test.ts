@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import {
+  EXTERNAL_AGENTS_DEFAULTS,
   createExternalAgentWatcher,
   readExternalAgentsSettings,
   type ExternalAgentsSettings,
@@ -62,7 +63,7 @@ function harness(home: string, clock: { t: number }, settings?: Partial<External
   const frames: HostNotifyFrame[] = [];
   let publishes = 0;
   const watcher = createExternalAgentWatcher({
-    settings: () => ({ enabled: true, claude: true, codex: true, stallSec: STALL_SEC, ...settings }),
+    settings: () => ({ ...EXTERNAL_AGENTS_DEFAULTS, stallSec: STALL_SEC, ...settings }),
     workStatus,
     publishWorkStatus: () => {
       publishes += 1;
@@ -254,7 +255,7 @@ describe('外部代理监听 —— Codex / ChatGPT', () => {
     writeSession(file, [claudeUser('干活')], clock.t);
     const workStatus = new WorkStatusStore();
     const frames: HostNotifyFrame[] = [];
-    const settings = { enabled: true, claude: true, codex: true, stallSec: STALL_SEC };
+    const settings: ExternalAgentsSettings = { ...EXTERNAL_AGENTS_DEFAULTS, stallSec: STALL_SEC };
     const watcher = createExternalAgentWatcher({
       settings: () => settings,
       workStatus,
@@ -291,20 +292,168 @@ describe('外部代理监听 —— Codex / ChatGPT', () => {
     assert.equal(workStatus.snapshot().state, 'thinking');
     assert.equal(workStatus.snapshot().task, 'ChatGPT · cod');
   });
+
+  test('新增来源：Gemini / Kimi / Copilot / 豆包工作的路径布局、元信息与解析', (t) => {
+    const { home, cleanup } = tempHome();
+    t.after(cleanup);
+    const clock = { t: 8_000_000_000 };
+    const { watcher, workStatus, frames } = harness(home, clock);
+
+    // Gemini CLI：tmp/<hash>/chats/session-*.jsonl + 同级 .project_root
+    const gemRoot = join(home, '.gemini', 'tmp', 'hash1');
+    mkdirSync(join(gemRoot, 'chats'), { recursive: true });
+    writeFileSync(join(gemRoot, '.project_root'), 'D:\\work\\gemproj', 'utf8');
+    const gemFile = join(gemRoot, 'chats', 'session-1.jsonl');
+    writeSession(gemFile, [JSON.stringify({ id: 'g0', type: 'gemini', content: '旧回答' })], clock.t);
+
+    // Kimi：sessions/<工作区>/<会话>/agents/main/wire.jsonl + state.json
+    const kimiDir = join(home, '.kimi', 'sessions', 'ws', 'sess-1');
+    mkdirSync(join(kimiDir, 'agents', 'main'), { recursive: true });
+    writeFileSync(join(kimiDir, 'state.json'), JSON.stringify({ cwd: 'D:\\work\\kimiproj' }), 'utf8');
+    const kimiFile = join(kimiDir, 'agents', 'main', 'wire.jsonl');
+    writeSession(
+      kimiFile,
+      [
+        JSON.stringify({
+          type: 'agent.message.appended',
+          message: { message: { role: 'assistant', content: [{ type: 'text', text: '旧' }] } },
+        }),
+      ],
+      clock.t,
+    );
+
+    // Copilot：session-state/<会话>/events.jsonl + workspace.yaml
+    const copDir = join(home, '.copilot', 'session-state', 'cop-1');
+    mkdirSync(copDir, { recursive: true });
+    writeFileSync(join(copDir, 'workspace.yaml'), 'id: cop-1\ncwd: D:\\work\\cpproj\n', 'utf8');
+    const copFile = join(copDir, 'events.jsonl');
+    writeSession(
+      copFile,
+      [JSON.stringify({ type: 'assistant.message', data: { messageId: 'm0', content: '旧' } })],
+      clock.t,
+    );
+
+    // 豆包工作：.sessions/<会话>/agents/<代理>/system/trajectory.jsonl
+    const dbwFile = join(
+      home,
+      'AppData',
+      'Local',
+      'DoubaoWork',
+      'User Data',
+      'Default',
+      '.doubaowork',
+      'agent_mode',
+      'workspace',
+      '.sessions',
+      '3846',
+      'agents',
+      'm_1',
+      'system',
+      'trajectory.jsonl',
+    );
+    writeSession(dbwFile, [JSON.stringify({ role: 'assistant', content: '旧', tool_calls: [] })], clock.t);
+
+    watcher.tick();
+    assert.equal(workStatus.snapshot().state, null);
+
+    // 各来源各追加一个新回合（watcher 逐个处理，最后一个写入快照；这里分别验证）
+    appendSession(
+      gemFile,
+      [
+        JSON.stringify({ id: 'u1', type: 'user', content: [{ text: '修一下构建' }] }),
+        JSON.stringify({ id: 'g1', type: 'gemini', content: '', toolCalls: [{ id: 'c1', name: 'run' }] }),
+      ],
+      clock.t,
+    );
+    watcher.tick();
+    assert.equal(workStatus.snapshot().task, 'Gemini CLI · gemproj');
+    assert.equal(workStatus.snapshot().state, 'working');
+    appendSession(gemFile, [JSON.stringify({ id: 'g2', type: 'gemini', content: '搞定了' })], clock.t);
+    watcher.tick();
+    assert.equal(workStatus.snapshot().state, 'success');
+    assert.equal(frames[frames.length - 1]?.source, 'gemini');
+    clock.t += 6000;
+    watcher.tick();
+
+    appendSession(
+      kimiFile,
+      [
+        JSON.stringify({
+          type: 'human.agent.message.appended',
+          message: { message: { role: 'user', content: [{ type: 'text', text: '跑测试' }] } },
+        }),
+        JSON.stringify({ type: 'agent.message.appended', message: { message: { role: 'tool', content: 'ok' } } }),
+      ],
+      clock.t,
+    );
+    watcher.tick();
+    assert.equal(workStatus.snapshot().task, 'Kimi · kimiproj');
+    assert.equal(workStatus.snapshot().state, 'working');
+    appendSession(
+      kimiFile,
+      [
+        JSON.stringify({
+          type: 'agent.message.appended',
+          message: { message: { role: 'assistant', content: [{ type: 'text', text: '通过' }], toolCalls: [] } },
+        }),
+      ],
+      clock.t,
+    );
+    watcher.tick();
+    assert.equal(workStatus.snapshot().state, 'success');
+    clock.t += 6000;
+    watcher.tick();
+
+    appendSession(
+      copFile,
+      [
+        JSON.stringify({ type: 'user.message', data: { content: '查一下 CI' } }),
+        JSON.stringify({
+          type: 'assistant.message',
+          data: { content: '', toolRequests: [{ toolCallId: 't1', name: 'shell' }] },
+        }),
+      ],
+      clock.t,
+    );
+    watcher.tick();
+    assert.equal(workStatus.snapshot().task, 'GitHub Copilot · cpproj');
+    assert.equal(workStatus.snapshot().state, 'working');
+    appendSession(
+      copFile,
+      [JSON.stringify({ type: 'assistant.message', data: { messageId: 'm1', content: 'CI 是绿的' } })],
+      clock.t,
+    );
+    watcher.tick();
+    assert.equal(workStatus.snapshot().state, 'success');
+    assert.equal(frames[frames.length - 1]?.source, 'copilot');
+    clock.t += 6000;
+    watcher.tick();
+
+    appendSession(
+      dbwFile,
+      [
+        JSON.stringify({ role: 'user', content: '查网络' }),
+        JSON.stringify({ role: 'assistant', tool_calls: [{ function: { name: 'PowerShell' } }] }),
+      ],
+      clock.t,
+    );
+    watcher.tick();
+    assert.equal(workStatus.snapshot().task, '豆包工作');
+    assert.equal(workStatus.snapshot().state, 'working');
+    appendSession(dbwFile, [JSON.stringify({ role: 'assistant', content: '查完了' })], clock.t);
+    watcher.tick();
+    assert.equal(workStatus.snapshot().state, 'success');
+    assert.equal(frames[frames.length - 1]?.source, 'doubaowork');
+  });
 });
 
 describe('externalAgents 配置读取与校验', () => {
   test('缺失段 / 非法子字段逐项回落默认值', () => {
-    assert.deepEqual(readExternalAgentsSettings({}), { enabled: true, claude: true, codex: true, stallSec: 180 });
-    assert.deepEqual(readExternalAgentsSettings({ externalAgents: 'nope' }), {
-      enabled: true,
-      claude: true,
-      codex: true,
-      stallSec: 180,
-    });
+    assert.deepEqual(readExternalAgentsSettings({}), EXTERNAL_AGENTS_DEFAULTS);
+    assert.deepEqual(readExternalAgentsSettings({ externalAgents: 'nope' }), EXTERNAL_AGENTS_DEFAULTS);
     assert.deepEqual(readExternalAgentsSettings({ externalAgents: { enabled: false, codex: false, stallSec: 60 } }), {
+      ...EXTERNAL_AGENTS_DEFAULTS,
       enabled: false,
-      claude: true,
       codex: false,
       stallSec: 60,
     });
@@ -315,6 +464,9 @@ describe('externalAgents 配置读取与校验', () => {
 
   test('topFieldValid 只放行合法形状', () => {
     assert.equal(topFieldValid('externalAgents', { enabled: true, claude: false, codex: true, stallSec: 180 }), true);
+    assert.equal(topFieldValid('externalAgents', { gemini: false, doubaowork: true }), true);
+    assert.equal(topFieldValid('externalAgents', { gemini: 'yes' }), false);
+    assert.equal(topFieldValid('externalAgents', { kimi: 1 }), false);
     assert.equal(topFieldValid('externalAgents', {}), true);
     assert.equal(topFieldValid('externalAgents', { enabled: 'yes' }), false);
     assert.equal(topFieldValid('externalAgents', { stallSec: 14 }), false);

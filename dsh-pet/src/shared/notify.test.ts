@@ -209,6 +209,21 @@ describe('frameToToast：外部开发工具（external/agent）', () => {
     assert.match(String(toast?.body), /卡住/);
   });
 
+  test('新增来源显示各自工具名：Gemini CLI / 豆包工作等', () => {
+    const gem = frameToToast(
+      { type: 'external/agent', source: 'gemini', kind: 'completed', project: 'app', text: '好了' },
+      undefined,
+    );
+    assert.equal(gem?.title, 'Gemini CLI · app');
+    const dbw = frameToToast({ type: 'external/agent', source: 'doubaowork', kind: 'waiting', project: '' }, undefined);
+    assert.equal(dbw?.title, '豆包工作');
+    const kimi = frameToToast(
+      { type: 'external/agent', source: 'kimi', kind: 'error', project: 'proj', text: 'boom' },
+      undefined,
+    );
+    assert.equal(kimi?.title, 'Kimi · proj');
+  });
+
   test('出错 / 等待带 text 时展示详情', () => {
     const err = frameToToast(
       { type: 'external/agent', source: 'codex', kind: 'error', project: 'app', text: 'interrupted' },

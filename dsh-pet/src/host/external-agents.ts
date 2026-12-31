@@ -1,5 +1,5 @@
 /**
- * 外部开发工具监听的纯逻辑：把 Claude Code 与 ChatGPT（Codex 桌面版）的本地会话记录
+ * 外部开发工具监听的纯逻辑：把各常见 AI 编程工具的本地会话记录
  * 折叠成工作状态与完成 / 失败 / 卡住的通知动作。
  *
  * 不读磁盘、不挂定时器（归 host/plugin/external-agents）；只做解析、状态机与去重。
@@ -8,12 +8,12 @@
  * @module dsh-pet/src/host/external-agents
  */
 import { TASK_TEXT_MAX, type HostWorkStatusState } from './work-status.ts';
+import { externalAgentLabel as labelOfSource, type ExternalAgentSource } from '../shared/external-agents.ts';
+
+export { EXTERNAL_AGENT_SOURCES, isExternalAgentSource, type ExternalAgentSource } from '../shared/external-agents.ts';
 
 /** 外部代理写入工作状态时使用的会话 id 前缀：不是 DSH 会话，气泡不提供跳转。 */
 export const EXTERNAL_AGENT_SESSION_PREFIX = 'ext:';
-
-/** 支持监听的外部工具。 */
-export type ExternalAgentSource = 'claude' | 'codex';
 
 /** 从会话记录里折叠出来的归一化信号。 */
 export type ExternalAgentSignal =
@@ -58,7 +58,7 @@ export type ExternalAgentAction =
 
 /** 工具在通知标题与任务文案里的显示名。 */
 export function externalAgentLabel(source: ExternalAgentSource): string {
-  return source === 'claude' ? 'Claude Code' : 'ChatGPT';
+  return labelOfSource(source);
 }
 
 /** cwd → 项目名：取最后一段路径（兼容 Windows 盘符路径与 WSL UNC 路径）。 */
@@ -76,19 +76,18 @@ export function clipTaskText(text: string): string {
   return points.length > TASK_TEXT_MAX ? `${points.slice(0, TASK_TEXT_MAX - 1).join('')}…` : text;
 }
 
-/** Claude Code 一条记录的解析结果：信号可选（只有元信息时也要用来识别项目与会话）。 */
-export interface ClaudeRecordInfo {
+/** 一条会话记录的解析结果：信号可选（只有元信息时也要用来识别项目与会话）。 */
+export interface ExternalAgentRecordInfo {
   signal?: ExternalAgentSignal;
   cwd?: string;
   sessionId?: string;
 }
 
+/** Claude Code 一条记录的解析结果。 */
+export type ClaudeRecordInfo = ExternalAgentRecordInfo;
+
 /** Codex（ChatGPT 桌面版）一条记录的解析结果。 */
-export interface CodexRecordInfo {
-  signal?: ExternalAgentSignal;
-  cwd?: string;
-  sessionId?: string;
-}
+export type CodexRecordInfo = ExternalAgentRecordInfo;
 
 /** 从 Claude Code assistant.message.content 提取文本块（忽略 thinking / tool_use）。 */
 function claudeText(content: unknown): string {
@@ -116,74 +115,7 @@ const CLAUDE_INTERRUPTED = /^\[Request interrupted by user/iu;
  * @returns 归一化信号与元信息；非会话记录返回 null。
  */
 export function parseClaudeRecord(record: unknown): ClaudeRecordInfo | null {
-  if (!record || typeof record !== 'object') return null;
-  const r = record as Record<string, unknown>;
-  const info: ClaudeRecordInfo = {};
-  if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
-  if (typeof r.sessionId === 'string' && r.sessionId !== '') info.sessionId = r.sessionId;
-  const type = r.type;
-  if (type !== 'user' && type !== 'assistant') return info;
-  // 子代理 / 系统注入的条目不算主对话的回合
-  if (r.isSidechain === true || r.isMeta === true) return info;
-  const message = r.message && typeof r.message === 'object' ? (r.message as Record<string, unknown>) : undefined;
-  if (!message) return info;
-
-  if (type === 'user') {
-    const content = message.content;
-    if (typeof content === 'string') {
-      const text = content.trim();
-      if (text === '') return info;
-      if (CLAUDE_INTERRUPTED.test(text)) {
-        info.signal = { kind: 'aborted', message: '任务被中断' };
-        return info;
-      }
-      if (text.startsWith('<')) return info;
-      info.signal = { kind: 'start' };
-      return info;
-    }
-    if (Array.isArray(content)) {
-      const blocks = content.filter((b): b is Record<string, unknown> => Boolean(b) && typeof b === 'object');
-      if (blocks.some((b) => b.type === 'tool_result')) {
-        info.signal = { kind: 'activity' };
-        return info;
-      }
-      const joined = blocks
-        .filter((b) => b.type === 'text' && typeof b.text === 'string')
-        .map((b) => String(b.text))
-        .join('\n')
-        .trim();
-      if (joined === '') return info;
-      if (CLAUDE_INTERRUPTED.test(joined)) {
-        info.signal = { kind: 'aborted', message: '任务被中断' };
-        return info;
-      }
-      if (CLAUDE_INJECTED_PREFIX.test(joined)) return info;
-      info.signal = { kind: 'start' };
-      return info;
-    }
-    return info;
-  }
-
-  // assistant
-  if (r.isApiErrorMessage === true) {
-    const detail = claudeText(message.content);
-    info.signal = { kind: 'error', ...(detail ? { message: detail } : {}) };
-    return info;
-  }
-  const blocks = Array.isArray(message.content)
-    ? message.content.filter((b): b is Record<string, unknown> => Boolean(b) && typeof b === 'object')
-    : [];
-  const stop = typeof message.stop_reason === 'string' ? message.stop_reason : undefined;
-  if (stop === 'end_turn') {
-    const text = claudeText(message.content);
-    info.signal = { kind: 'complete', ...(text ? { text } : {}) };
-    return info;
-  }
-  if (stop === 'tool_use' || blocks.some((b) => b.type === 'tool_use')) {
-    info.signal = { kind: 'activity' };
-    return info;
-  }
-  return info;
+  return parseClaudeStyleRecord(record);
 }
 
 /** Codex response_item 里算「工具活动」的类型。 */
@@ -247,6 +179,389 @@ export function parseCodexRecord(record: unknown): CodexRecordInfo | null {
     return info;
   }
   return null;
+}
+
+/** 通用 content 提取：字符串或 [{text}] / [{type:'text'|'input_text'|'output_text', text}] 数组。 */
+function contentText(content: unknown): string {
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const b = block as { type?: unknown; text?: unknown };
+    const typeOk = b.type === undefined || b.type === 'text' || b.type === 'input_text' || b.type === 'output_text';
+    if (typeOk && typeof b.text === 'string' && b.text.trim() !== '') parts.push(b.text);
+  }
+  return parts.join('\n').trim();
+}
+
+/** 从记录里取字符串字段（可能嵌套在 message / payload 里由调用方自行取出）。 */
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+/** 判断记录是否像 Claude Code 的结构化消息（Claude / Qoder / Qwen / CodeBuddy 的会话都源于此）。 */
+function parseClaudeStyleRecord(
+  record: unknown,
+  options: { completeOnTextOnly?: boolean } = {},
+): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  const info: ExternalAgentRecordInfo = {};
+  if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
+  if (typeof r.sessionId === 'string' && r.sessionId !== '') info.sessionId = r.sessionId;
+  const type = r.type;
+  if (type !== 'user' && type !== 'assistant') return info;
+  if (r.isSidechain === true || r.isMeta === true) return info;
+  const message = r.message && typeof r.message === 'object' ? (r.message as Record<string, unknown>) : undefined;
+  if (!message) return info;
+
+  if (type === 'user') {
+    const content = message.content;
+    if (typeof content === 'string') {
+      const text = content.trim();
+      if (text === '') return info;
+      if (CLAUDE_INTERRUPTED.test(text)) {
+        info.signal = { kind: 'aborted', message: '任务被中断' };
+        return info;
+      }
+      if (text.startsWith('<')) return info;
+      info.signal = { kind: 'start' };
+      return info;
+    }
+    if (Array.isArray(content)) {
+      const blocks = content.filter((b): b is Record<string, unknown> => Boolean(b) && typeof b === 'object');
+      if (blocks.some((b) => b.type === 'tool_result')) {
+        info.signal = { kind: 'activity' };
+        return info;
+      }
+      const joined = blocks
+        .filter((b) => (b.type === 'text' || b.type === undefined) && typeof b.text === 'string')
+        .map((b) => String(b.text))
+        .join('\n')
+        .trim();
+      if (joined === '') return info;
+      if (CLAUDE_INTERRUPTED.test(joined)) {
+        info.signal = { kind: 'aborted', message: '任务被中断' };
+        return info;
+      }
+      if (CLAUDE_INJECTED_PREFIX.test(joined)) return info;
+      info.signal = { kind: 'start' };
+      return info;
+    }
+    return info;
+  }
+
+  // assistant
+  if (r.isApiErrorMessage === true) {
+    const detail = claudeText(message.content);
+    info.signal = { kind: 'error', ...(detail ? { message: detail } : {}) };
+    return info;
+  }
+  const blocks = Array.isArray(message.content)
+    ? message.content.filter((b): b is Record<string, unknown> => Boolean(b) && typeof b === 'object')
+    : [];
+  const stop = typeof message.stop_reason === 'string' ? message.stop_reason : undefined;
+  if (stop === 'end_turn') {
+    const text = claudeText(message.content);
+    info.signal = { kind: 'complete', ...(text ? { text } : {}) };
+    return info;
+  }
+  if (stop === 'tool_use' || blocks.some((b) => b.type === 'tool_use')) {
+    info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (options.completeOnTextOnly) {
+    const text = claudeText(message.content);
+    if (text !== '') info.signal = { kind: 'complete', text };
+    else if (blocks.some((b) => b.type === 'thinking' || b.type === 'redacted_thinking')) {
+      info.signal = { kind: 'activity' };
+    }
+    return info;
+  }
+  return info;
+}
+
+/**
+ * 解析 Gemini CLI 会话记录（~/.gemini/tmp/<项目>/chats/session-*.jsonl 的一行）。
+ *
+ * @param record - JSON.parse 后的单行对象。
+ * @returns 归一化信号与元信息；非会话记录返回 null。
+ */
+export function parseGeminiRecord(record: unknown): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  const info: ExternalAgentRecordInfo = {};
+  if (typeof r.sessionId === 'string' && r.sessionId !== '') info.sessionId = r.sessionId;
+  if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
+  const type = r.type;
+  if (type === 'user') {
+    const text = contentText(r.content).trim();
+    if (text === '') return info;
+    if (
+      text.startsWith('/') ||
+      text.startsWith('?') ||
+      text.startsWith('<session_context>') ||
+      text.startsWith('<hook_context>')
+    ) {
+      return info;
+    }
+    info.signal = { kind: 'start' };
+    return info;
+  }
+  if (type === 'gemini') {
+    const toolCalls = Array.isArray(r.toolCalls) ? r.toolCalls : [];
+    if (toolCalls.length > 0) {
+      info.signal = { kind: 'activity' };
+      return info;
+    }
+    const text = contentText(r.content);
+    if (text !== '') info.signal = { kind: 'complete', text };
+    else if (Array.isArray(r.thoughts) && r.thoughts.length > 0) info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (type === 'error') {
+    const text = contentText(r.content);
+    info.signal = { kind: 'error', ...(text ? { message: text } : {}) };
+    return info;
+  }
+  if (type === 'info') return info;
+  return null;
+}
+
+/**
+ * 解析 Qwen Code 会话记录：新版本是 Claude 风格 JSONL（~/.qwen/projects），旧版本沿用 Gemini 格式。
+ *
+ * @param record - JSON.parse 后的单行对象。
+ * @returns 归一化信号与元信息；无关记录返回 null。
+ */
+export function parseQwenRecord(record: unknown): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  if (r.message && typeof r.message === 'object') {
+    return parseClaudeStyleRecord(record, { completeOnTextOnly: true });
+  }
+  return parseGeminiRecord(record);
+}
+
+/** Kimi wire.jsonl 一行的消息结构（新格式在 message.message 下，旧格式在 message 下）。 */
+interface KimiMessage {
+  role?: unknown;
+  content?: unknown;
+  toolCalls?: unknown;
+  origin?: { kind?: unknown } | null;
+}
+
+/** 从 Kimi wire 记录里取出消息本体与所属会话的 meta。 */
+function kimiMessageOf(record: Record<string, unknown>): { raw: KimiMessage; meta?: Record<string, unknown> } | null {
+  const type = record.type;
+  let entry: Record<string, unknown> | undefined;
+  if (type === 'agent.message.appended' || type === 'human.agent.message.appended') {
+    entry =
+      record.message && typeof record.message === 'object' ? (record.message as Record<string, unknown>) : undefined;
+    const raw = entry?.message;
+    if (!raw || typeof raw !== 'object') return null;
+    const meta = entry?.meta && typeof entry.meta === 'object' ? (entry.meta as Record<string, unknown>) : undefined;
+    return { raw: raw as KimiMessage, meta };
+  }
+  if (type === 'context.append_message') {
+    const raw = record.message;
+    if (!raw || typeof raw !== 'object') return null;
+    return { raw: raw as KimiMessage };
+  }
+  return null;
+}
+
+/**
+ * 解析 Kimi Code 会话记录（~/.kimi/sessions/<工作区>/<会话>/agents/main/wire.jsonl 的一行）。
+ *
+ * @param record - JSON.parse 后的单行对象。
+ * @returns 归一化信号与元信息；无关记录返回 null。
+ */
+export function parseKimiRecord(record: unknown): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  const found = kimiMessageOf(r);
+  if (!found) {
+    // 其它记录里偶尔带 cwd / sessionId 之类元信息
+    const info: ExternalAgentRecordInfo = {};
+    if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
+    if (typeof r.sessionId === 'string' && r.sessionId !== '') info.sessionId = r.sessionId;
+    return Object.keys(info).length > 0 ? info : null;
+  }
+  const { raw, meta } = found;
+  const info: ExternalAgentRecordInfo = {};
+  if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
+  const originKind =
+    (meta?.origin && typeof meta.origin === 'object' ? (meta.origin as Record<string, unknown>).kind : undefined) ??
+    (raw.origin && typeof raw.origin === 'object' ? raw.origin.kind : undefined);
+  if (
+    originKind === 'injection' ||
+    originKind === 'system_trigger' ||
+    originKind === 'retry' ||
+    originKind === 'compaction_summary'
+  ) {
+    return info;
+  }
+  const role = raw.role;
+  if (role === 'system') return info;
+  const content = Array.isArray(raw.content) ? raw.content : [];
+  const textParts: string[] = [];
+  let hasThink = false;
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue;
+    const p = part as { type?: unknown; text?: unknown; think?: unknown };
+    if (p.type === 'text' && typeof p.text === 'string' && p.text.trim() !== '') textParts.push(p.text);
+    else if (p.type === 'think') hasThink = true;
+  }
+  const text = textParts.join('\n').trim();
+  const toolCalls = Array.isArray(raw.toolCalls) ? raw.toolCalls : [];
+  if (role === 'user') {
+    if (text !== '') info.signal = { kind: 'start' };
+    return info;
+  }
+  if (role === 'tool') {
+    info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (role === 'assistant') {
+    if (toolCalls.length > 0) info.signal = { kind: 'activity' };
+    else if (text !== '') info.signal = { kind: 'complete', text };
+    else if (hasThink) info.signal = { kind: 'activity' };
+    return info;
+  }
+  return info;
+}
+
+/**
+ * 解析 GitHub Copilot CLI 会话记录（~/.copilot/session-state/<会话>/events.jsonl 的一行）。
+ *
+ * @param record - JSON.parse 后的单行对象。
+ * @returns 归一化信号与元信息；无关记录返回 null。
+ */
+export function parseCopilotRecord(record: unknown): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  const data = r.data && typeof r.data === 'object' ? (r.data as Record<string, unknown>) : undefined;
+  if (!data) return null;
+  // 子代理内部的消息与工具调用不算主会话
+  if (data.parentToolCallId !== undefined && data.parentToolCallId !== null) return null;
+  const info: ExternalAgentRecordInfo = {};
+  if (typeof data.sessionId === 'string' && data.sessionId !== '') info.sessionId = data.sessionId;
+  const context =
+    data.context && typeof data.context === 'object' ? (data.context as Record<string, unknown>) : undefined;
+  if (typeof context?.cwd === 'string' && context.cwd !== '') info.cwd = context.cwd;
+  if (typeof data.cwd === 'string' && data.cwd !== '') info.cwd = data.cwd;
+  const type = r.type;
+  if (type === 'user.message') {
+    const text = nonEmptyString(data.content);
+    if (text) info.signal = { kind: 'start' };
+    return info;
+  }
+  if (type === 'assistant.message') {
+    const toolRequests = Array.isArray(data.toolRequests) ? data.toolRequests : [];
+    const text = nonEmptyString(data.content);
+    if (toolRequests.length > 0) info.signal = { kind: 'activity' };
+    else if (text) info.signal = { kind: 'complete', text: text.trim() };
+    else if (nonEmptyString(data.reasoningText)) info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (type === 'tool.execution_complete' || type === 'tool.execution_start' || type === 'tool.execution_partial') {
+    info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (type === 'session.error' || type === 'error') {
+    const message =
+      nonEmptyString(data.message) ??
+      (data.error && typeof data.error === 'object'
+        ? nonEmptyString((data.error as Record<string, unknown>).message)
+        : undefined);
+    info.signal = { kind: 'error', ...(message ? { message } : {}) };
+    return info;
+  }
+  return info;
+}
+
+/** WorkBuddy 把真实提问包在 <user_query> 里，前面是引擎注入的上下文。 */
+function userQueryText(text: string): string {
+  const open = '<user_query>';
+  const close = '</user_query>';
+  const start = text.lastIndexOf(open);
+  if (start < 0) return text.trim();
+  const rest = text.slice(start + open.length);
+  const end = rest.indexOf(close);
+  return (end >= 0 ? rest.slice(0, end) : rest).trim();
+}
+
+/** 取 CodeBuddy / WorkBuddy 记录里 content 数组的文本。 */
+function codeBuddyContentText(record: Record<string, unknown>, key: string): string {
+  return contentText(record[key]);
+}
+
+/**
+ * 解析 CodeBuddy / WorkBuddy 会话记录（<数据目录>/projects/<项目>/<会话>.jsonl 的一行）。
+ * 两者引擎同源：type=message（role user/assistant）+ reasoning / function_call / function_call_result。
+ *
+ * @param record - JSON.parse 后的单行对象。
+ * @returns 归一化信号与元信息；无关记录返回 null。
+ */
+export function parseCodeBuddyRecord(record: unknown): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  const info: ExternalAgentRecordInfo = {};
+  if (typeof r.sessionId === 'string' && r.sessionId !== '') info.sessionId = r.sessionId;
+  if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
+  const type = r.type;
+  if (type === 'message') {
+    const role = r.role;
+    const providerData =
+      r.providerData && typeof r.providerData === 'object' ? (r.providerData as Record<string, unknown>) : undefined;
+    if (providerData?.isMeta === true) return info;
+    const text = codeBuddyContentText(r, 'content');
+    if (role === 'user') {
+      const query = userQueryText(text);
+      if (query !== '') info.signal = { kind: 'start' };
+      return info;
+    }
+    if (role === 'assistant') {
+      if (text !== '') info.signal = { kind: 'complete', text };
+      return info;
+    }
+    return info;
+  }
+  if (type === 'reasoning' || type === 'function_call' || type === 'function_call_result') {
+    info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (type === 'ai-title' || type === 'session-meta' || type === 'file-history-snapshot') return info;
+  return null;
+}
+
+/** 豆包工作一条 trajectory 记录的解析结果。 */
+export function parseDoubaoWorkRecord(record: unknown): ExternalAgentRecordInfo | null {
+  if (!record || typeof record !== 'object') return null;
+  const r = record as Record<string, unknown>;
+  const info: ExternalAgentRecordInfo = {};
+  if (typeof r.cwd === 'string' && r.cwd !== '') info.cwd = r.cwd;
+  if (typeof r.sessionId === 'string' && r.sessionId !== '') info.sessionId = r.sessionId;
+  const role = r.role;
+  if (role === 'user') {
+    const text = contentText(r.content);
+    if (text !== '') info.signal = { kind: 'start' };
+    return info;
+  }
+  if (role === 'tool') {
+    info.signal = { kind: 'activity' };
+    return info;
+  }
+  if (role === 'assistant') {
+    const toolCalls = Array.isArray(r.tool_calls) ? r.tool_calls : [];
+    const text = contentText(r.content);
+    if (toolCalls.length > 0) info.signal = { kind: 'activity' };
+    else if (text !== '') info.signal = { kind: 'complete', text };
+    return info;
+  }
+  return info;
 }
 
 /** tracker 内部的会话档位（idle = 无展示条目）。 */
